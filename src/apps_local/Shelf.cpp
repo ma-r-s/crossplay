@@ -36,6 +36,7 @@
 #include "readingstats/ReadingStatsActivity.h"
 #include "rss/RssActivity.h"
 #include "seasalt/SeaSaltActivity.h"
+#include "sign/SignActivity.h"
 #include "solitaire/SolitaireActivity.h"
 #include "study/StudyActivity.h"
 #include "sudoku/SudokuActivity.h"
@@ -101,6 +102,8 @@ constexpr shelf::Item kApps[] = {
     {"WEATHER", &icon_weather_32, &WeatherActivity::create},
     // Card #762. Appended, for the same reason RSS was.
     {"READING STATS", &icon_readingstats_32, &ReadingStatsActivity::create},
+    // Appended so no row above it moves.
+    {"SIGN", &icon_sign_32, &SignActivity::create},
 };
 
 // The two rows Home grows, in reading order. Titles are Title Case because
