@@ -38,8 +38,9 @@ constexpr int kBackAtTile = 5;
 constexpr int kRecent0 = 7;
 constexpr int kRecent2 = 9;
 
-// The device's own sleep screen (Quick Resume) draws a small moon in one corner of the panel. A light
-// sign's frame stands this far in from the edge, so the moon sits out in the margin and not on the frame.
+// The device's own sleep screen (Quick Resume) draws a small moon in one corner of the panel. A light sign's
+// frame stands this far in from the edge, so the moon sits out in the margin and not on the frame (checked
+// on a Sticky).
 constexpr int MOON_MARGIN = 44;
 
 // One sign line's cut: the display text sizes, largest first. `pitch` is the distance between baselines,
@@ -516,7 +517,7 @@ void SignActivity::drawDisplay() const {
     y += f.cut.pitch;
   }
 
-  // When it was put up, bottom right (bottom left in native landscape): the moon's corner is kept clear.
+  // When it was put up, bottom right (bottom left in native landscape, where the moon's corner is).
   if (state_.current.setAt > 0) {
     const time_t at = static_cast<time_t>(state_.current.setAt);
     struct tm local{};

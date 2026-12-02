@@ -105,9 +105,10 @@ constexpr const char* turnLabel(const int turn) {
 
 constexpr bool isLandscape(const int turn) { return turn == TURN_LANDSCAPE || turn == TURN_LANDSCAPE_FLIPPED; }
 
-// The device's Quick Resume sleep screen draws a small moon at the panel's bottom-left corner as it
-// stands in portrait. That corner is the bottom-right of the screen in native landscape, so the stamp
-// moves to the bottom-left there; in the other three turns it is somewhere the stamp is not.
+// The device's Quick Resume sleep screen draws a small moon at the device's own bottom-left corner as held
+// in portrait, whatever way the sign is turned (seen on a Sticky). In native landscape that corner is the
+// bottom-right of the sign, so the stamp moves to the bottom-left there; in the other three turns it is
+// somewhere the stamp is not.
 constexpr bool stampOnLeft(const int turn) { return turn == TURN_LANDSCAPE; }
 
 // ---- BACK AT ----------------------------------------------------------------------
