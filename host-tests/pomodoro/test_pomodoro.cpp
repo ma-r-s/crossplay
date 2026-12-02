@@ -97,6 +97,17 @@ static void display() {
   CHECK(!strcmp(b, "99:59:59"));
 }
 
+static void ring() {
+  CHECK(ringSegmentsLeft(1500, 1500, 12) == 12);      // full at the start
+  CHECK(ringSegmentsLeft(1500 - 1, 1500, 12) == 12);  // a started segment stays lit
+  CHECK(ringSegmentsLeft(1375, 1500, 12) == 11);      // under 125 s used: 11 left
+  CHECK(ringSegmentsLeft(750, 1500, 12) == 6);
+  CHECK(ringSegmentsLeft(1, 1500, 12) == 1);
+  CHECK(ringSegmentsLeft(0, 1500, 12) == 0);
+  CHECK(ringSegmentsLeft(5, 0, 12) == 0);         // no session, nothing lit
+  CHECK(ringSegmentsLeft(9999, 1500, 12) == 12);  // never more than the ring holds
+}
+
 static void alarm() {
   CHECK(alarmToneHz(0) == 1319 && alarmToneHz(149) == 1319);
   CHECK(alarmToneHz(150) == 0 && alarmToneHz(249) == 0);
@@ -113,6 +124,7 @@ int main() {
   entry();
   timer();
   display();
+  ring();
   alarm();
   printf("%d checks, %d failed\n", checks, failures);
   return failures ? 1 : 0;

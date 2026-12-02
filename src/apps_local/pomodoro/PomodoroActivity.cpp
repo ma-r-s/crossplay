@@ -28,8 +28,9 @@ constexpr int GAP = toybox::kGutter;
 constexpr int KEY_STROKE = 2;    // the Calculator's digit keys
 constexpr int BAR_HEIGHT = 120;  // the filled primary bar on every screen
 constexpr int ROW_HEIGHT = 82;
-// The progress ring: 12 segments, as in Sticky Bunny's timer. Each is solid once its share of the
-// session has passed and an outline until then, so it changes only every 1/12 of the session,
+// The countdown ring: 12 segments, as in Sticky Bunny's timer. It starts full and empties clockwise
+// from 12 o'clock, so the lit part is the time left. A segment is solid while it is lit and an outline
+// once spent, so it changes only every 1/12 of the session,
 // which is what the ink budget asks of solid black.
 constexpr int RING_SEGMENTS = 12;
 constexpr int RING_OUTER = 190;
@@ -395,11 +396,11 @@ void PomodoroActivity::render(RenderLock&& lock) {
       const int cx = sw / 2;
       const int cy = top + (areaBottom - top) / 2;
       const uint32_t totalS = timer_.totalMs / 1000U;
-      const uint32_t doneS = totalS > shownSeconds_ ? totalS - shownSeconds_ : 0;
-      const int filled = totalS > 0 ? static_cast<int>(static_cast<uint64_t>(RING_SEGMENTS) * doneS / totalS) : 0;
+      const int lit = static_cast<int>(pomodoro::ringSegmentsLeft(shownSeconds_, totalS, RING_SEGMENTS));
       constexpr float SPAN = 360.0f / RING_SEGMENTS;
       for (int i = 0; i < RING_SEGMENTS; ++i) {
-        drawSegment(renderer, cx, cy, i * SPAN + RING_GAP_DEG / 2.0f, (i + 1) * SPAN - RING_GAP_DEG / 2.0f, i < filled);
+        drawSegment(renderer, cx, cy, i * SPAN + RING_GAP_DEG / 2.0f, (i + 1) * SPAN - RING_GAP_DEG / 2.0f,
+                    i >= RING_SEGMENTS - lit);
       }
       const int inner = 2 * (RING_OUTER - RING_WEIGHT) - 2 * GAP;
       const char* label = page_ == Page::Paused ? "PAUSED" : "FOCUS";

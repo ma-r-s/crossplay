@@ -129,6 +129,15 @@ struct Timer {
   }
 };
 
+// How many of `segments` ring segments are still lit with `leftSeconds` of `totalSeconds` to go:
+// all of them at the start, one fewer each time another 1/segments of the session has passed,
+// none at zero. Rounded up so a started segment stays lit until it is fully used.
+constexpr uint32_t ringSegmentsLeft(const uint32_t leftSeconds, const uint32_t totalSeconds, const uint32_t segments) {
+  if (totalSeconds == 0) return 0;
+  const uint32_t left = leftSeconds > totalSeconds ? totalSeconds : leftSeconds;
+  return static_cast<uint32_t>((static_cast<uint64_t>(left) * segments + totalSeconds - 1U) / totalSeconds);
+}
+
 // "MM:SS", or "H:MM:SS" from one hour up.
 inline void formatClock(char* out, const size_t size, const uint32_t seconds) {
   if (seconds >= 3600U) {

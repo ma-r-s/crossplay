@@ -91,7 +91,7 @@ the import lands a real pack instead of failing on an unreachable host.
 | **RSS**         | The sites you read, newest first, as text. Feeds are added from a phone. |
 | **Weather**     | Today and the next six days for your city, read only when you open it.   |
 | **Reading Stats** | Minutes read a day, this week's total, your streak, and the books you finished this year. |
-| **Pomodoro** | A focus timer: 15, 25 or 60 minutes, or type your own. Counts down inside a progress ring and rings the buzzer where the device has one. |
+| **Pomodoro** | A focus timer: 15, 25 or 60 minutes, or type your own. Counts down inside a ring that empties as time passes, and rings the buzzer where the device has one. |
 
 Don't want all of them? Tap GAMES or APPS at the top of the list on your device and
 untick what you don't play.
