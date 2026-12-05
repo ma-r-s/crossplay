@@ -639,3 +639,17 @@ in USB drive mode; that is a desk check.
 `docs/identity.md` governs the copy and the look, and it is worth reading before
 changing either. The short version: black and white on purpose, screenshots are
 the artwork, say the thing rather than the category, and never fake the panel.
+
+## Word of mouth
+
+The quotes in the `#said` section are real and unsolicited, copied as their
+authors wrote them. The rule for who gets named: a handle appears only where the
+person said it in public (a GitHub issue, a YouTube comment) and links to the
+original. Anything that arrived privately -- the report box, email, Seeed's
+members-only Sticky group on Facebook -- is attributed by device and channel
+("An X4 Pro owner, through the report box") and never by name, unless that
+person has said yes to being named.
+
+The full collection they were picked from, with every source, is
+`feedback/README.md` at the workspace root. It is outside the repository on
+purpose: it quotes private messages whole.
