@@ -877,6 +877,46 @@ button:focus-visible {
   margin-top: clamp(2.5rem, 5vw, 3.5rem);
 }
 
+/* --- word of mouth --------------------------------------------------------
+ * Quotes in the serif, the voice of the lede, so they read as somebody else
+ * talking; the attribution in the mono micro-label every caption uses. Columns
+ * rather than a grid because the quotes run from one line to four, and a grid
+ * row is as tall as its longest quote: equal rows left holes under every short
+ * one. Each quote sits under a 3px rule, the band's own weight. */
+.said-lead {
+  margin: 0 0 1.6rem;
+}
+.said-lead blockquote {
+  margin: 0;
+}
+.said-lead figcaption {
+  margin-top: 0.4rem;
+}
+.said {
+  columns: 3 17rem;
+  column-gap: clamp(1.5rem, 3vw, 2.5rem);
+  margin-top: 3rem;
+}
+.said figure {
+  break-inside: avoid;
+  border-top: 3px solid var(--ink);
+  padding-top: 0.85rem;
+  margin: 0 0 2.2rem;
+}
+.said blockquote {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 1.32rem;
+  line-height: 1.36;
+}
+.said-seen {
+  margin: 0.4rem 0 0;
+  max-width: 62ch;
+  font-size: 0.85rem;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
 /* --- the device stage ----------------------------------------------------
  * One device, or two of them playing against each other. Asking for two takes
  * the hero's full width and drops the copy: at that point the page has stopped
