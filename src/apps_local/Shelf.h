@@ -153,6 +153,11 @@ int shownRowFor(int folder, int item);
 // written to the card first. This is the write.
 void rememberForWake(const char* currentActivityName);
 
+// True when rememberForWake() recorded the named shelf item as the active
+// activity going into deep sleep (e.g. "EENK"). Used by SleepActivity's cover
+// dispatch so an open interactive-fiction story can supply its own sleep cover.
+bool isSleepingFrom(const char* title);
+
 // Reopen whatever rememberForWake() recorded, and say whether it did. False
 // when the device was not in a shelf item when it slept, and when the item has
 // been renamed or removed by a firmware update since -- the caller goes Home,

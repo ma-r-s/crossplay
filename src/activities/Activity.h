@@ -51,6 +51,11 @@ class Activity {
   // Exclusive storage activities suspend global controls and normal activity
   // transitions so no filesystem code races a raw SD-card owner.
   virtual bool requiresExclusiveStorageLoop() const { return false; }
+  // fork-local seam: an activity speaking its own USB serial protocol (e.g.
+  // EENK's story-transfer server on the Library screen) takes ownership of
+  // logSerial so devbridge::update() and the CMD:SCREENSHOT reader do not
+  // consume protocol bytes.
+  virtual bool ownsSerialStream() const { return false; }
   virtual bool isReaderActivity() const { return false; }
   virtual bool acceptsRemoteInput() const { return false; }
   // Returns true when the activity schedules its own forced refresh.

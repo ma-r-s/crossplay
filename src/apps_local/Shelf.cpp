@@ -19,6 +19,7 @@
 #include "connectfour/ConnectFourActivity.h"
 #include "connections/ConnectionsActivity.h"
 #include "dungeon/DungeonActivity.h"
+#include "eenk/EenkActivity.h"
 #include "forehead/ForeheadActivity.h"
 #include "go/GoActivity.h"
 #include "hackernews/HackerNewsActivity.h"
@@ -101,6 +102,8 @@ constexpr shelf::Item kApps[] = {
     {"WEATHER", &icon_weather_32, &WeatherActivity::create},
     // Card #762. Appended, for the same reason RSS was.
     {"READING STATS", &icon_readingstats_32, &ReadingStatsActivity::create},
+    // Appended so no row above it moves.
+    {"EENK", &icon_eenk_32, &EenkActivity::create},
 };
 
 // The two rows Home grows, in reading order. Titles are Title Case because
@@ -465,6 +468,11 @@ void rememberForWake(const char* currentActivityName) {
     LOG_DBG("SHELF", "Sleeping on %s, not %s: nothing to resume", onScreen, state.openTitle);
     setOpenTitle(nullptr);
   }
+}
+
+bool isSleepingFrom(const char* title) {
+  ensureLoaded();
+  return title != nullptr && state.openTitle[0] != '\0' && std::strcmp(state.openTitle, title) == 0;
 }
 
 bool resumeFromWake(GfxRenderer& renderer, MappedInputManager& mappedInput) {

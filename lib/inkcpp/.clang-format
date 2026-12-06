@@ -1,0 +1,5 @@
+# Vendored code: keep it byte-identical to t0mg/inkcpp so re-syncs diff
+# cleanly. clang-format -style=file stops at the nearest .clang-format, so this
+# opts the directory out of bin/clang-format-fix without editing that script.
+DisableFormat: true
+SortIncludes: Never

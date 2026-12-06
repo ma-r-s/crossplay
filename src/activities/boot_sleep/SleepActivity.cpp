@@ -27,6 +27,7 @@
 #include "CrossPointSettings.h"
 #include "CrossPointState.h"
 #include "activities/reader/ReaderUtils.h"
+#include "apps_local/eenk/EenkSleep.h"
 #include "apps_local/notes/NotesSleep.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
@@ -753,7 +754,7 @@ void SleepActivity::onEnter() {
     case (CrossPointSettings::SLEEP_SCREEN_MODE::COVER):
       return renderCoverSleepScreen();
     case (CrossPointSettings::SLEEP_SCREEN_MODE::COVER_CUSTOM):
-      if (APP_STATE.lastSleepFromReader) {
+      if (APP_STATE.lastSleepFromReader || eenksleep::isActiveStoryOpen()) {
         return renderCoverSleepScreen();
       } else {
         return renderCustomSleepScreen();
@@ -1063,46 +1064,52 @@ void SleepActivity::renderCoverSleepScreen() const {
       break;
   }
 
-  if (APP_STATE.openEpubPath.empty()) {
-    return (this->*renderNoCoverSleepScreen)();
-  }
-
-  const bool originalThresholds = useOriginalCoverThresholds(renderer);
   std::string coverBmpPath;
-  bool cropped = SETTINGS.sleepScreenCoverMode == CrossPointSettings::SLEEP_SCREEN_COVER_MODE::CROP;
-
-  // Check if the current book is XTC, TXT, or EPUB
-  if (FsHelpers::hasXtcExtension(APP_STATE.openEpubPath)) {
-    // Handle XTC file
-    Xtc lastXtc(APP_STATE.openEpubPath, "/.crosspoint");
-    if (!lastXtc.load()) {
-      LOG_ERR("SLP", "Failed to load last XTC");
+  if (eenksleep::isActiveStoryOpen()) {
+    if (!eenksleep::prepareCoverBmp(coverBmpPath)) {
       return (this->*renderNoCoverSleepScreen)();
     }
-
-    if (!lastXtc.generateCoverBmp()) {
-      LOG_ERR("SLP", "Failed to generate XTC cover bmp");
-      return (this->*renderNoCoverSleepScreen)();
-    }
-
-    coverBmpPath = lastXtc.getCoverBmpPath();
-  } else if (FsHelpers::hasReflowableBookExtension(APP_STATE.openEpubPath)) {
-    // Handle EPUB, TXT, or Markdown file
-    Epub lastEpub(APP_STATE.openEpubPath, "/.crosspoint");
-    // Skip loading css since we only need metadata here
-    if (!lastEpub.load(true, true)) {
-      LOG_ERR("SLP", "Failed to load last book");
-      return (this->*renderNoCoverSleepScreen)();
-    }
-
-    if (!lastEpub.generateCoverBmp(cropped, originalThresholds)) {
-      LOG_ERR("SLP", "Failed to generate cover bmp");
-      return (this->*renderNoCoverSleepScreen)();
-    }
-
-    coverBmpPath = lastEpub.getCoverBmpPath(cropped, originalThresholds);
   } else {
-    return (this->*renderNoCoverSleepScreen)();
+    if (APP_STATE.openEpubPath.empty()) {
+      return (this->*renderNoCoverSleepScreen)();
+    }
+
+    const bool originalThresholds = useOriginalCoverThresholds(renderer);
+    bool cropped = SETTINGS.sleepScreenCoverMode == CrossPointSettings::SLEEP_SCREEN_COVER_MODE::CROP;
+
+    // Check if the current book is XTC, TXT, or EPUB
+    if (FsHelpers::hasXtcExtension(APP_STATE.openEpubPath)) {
+      // Handle XTC file
+      Xtc lastXtc(APP_STATE.openEpubPath, "/.crosspoint");
+      if (!lastXtc.load()) {
+        LOG_ERR("SLP", "Failed to load last XTC");
+        return (this->*renderNoCoverSleepScreen)();
+      }
+
+      if (!lastXtc.generateCoverBmp()) {
+        LOG_ERR("SLP", "Failed to generate XTC cover bmp");
+        return (this->*renderNoCoverSleepScreen)();
+      }
+
+      coverBmpPath = lastXtc.getCoverBmpPath();
+    } else if (FsHelpers::hasReflowableBookExtension(APP_STATE.openEpubPath)) {
+      // Handle EPUB, TXT, or Markdown file
+      Epub lastEpub(APP_STATE.openEpubPath, "/.crosspoint");
+      // Skip loading css since we only need metadata here
+      if (!lastEpub.load(true, true)) {
+        LOG_ERR("SLP", "Failed to load last book");
+        return (this->*renderNoCoverSleepScreen)();
+      }
+
+      if (!lastEpub.generateCoverBmp(cropped, originalThresholds)) {
+        LOG_ERR("SLP", "Failed to generate cover bmp");
+        return (this->*renderNoCoverSleepScreen)();
+      }
+
+      coverBmpPath = lastEpub.getCoverBmpPath(cropped, originalThresholds);
+    } else {
+      return (this->*renderNoCoverSleepScreen)();
+    }
   }
 
   HalFile file;
