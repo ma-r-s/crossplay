@@ -1,0 +1,21 @@
+{
+  "name": "inkcpp",
+  "version": "0.0.0-eenk",
+  "description": "Vendored inkcpp runtime (t0mg/inkcpp eenk-patches), MIT. See VENDORED.md",
+  "license": "MIT",
+  "build": {
+    "srcDir": "src",
+    "includeDir": "src",
+    "srcFilter": [
+      "+<inkcpp/*.cpp>",
+      "+<inkcpp/collections/*.cpp>",
+      "+<shared/private/*.cpp>"
+    ],
+    "flags": [
+      "-Isrc/inkcpp/include",
+      "-Isrc/shared/private",
+      "-Isrc/inkcpp",
+      "-Isrc/inkcpp/collections"
+    ]
+  }
+}

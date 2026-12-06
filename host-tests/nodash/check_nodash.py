@@ -39,6 +39,9 @@ ALLOWED = {
     # was restored without its test, and once by a mechanical rewrite that
     # touched both.
     "server/read-bridge/tests/test_api.py",
+    # Vendored upstream inkcpp runtime (t0mg/inkcpp), kept byte-identical to
+    # upstream so sync_inkcpp.sh remains a clean verbatim copy.
+    "lib/inkcpp/src/inkcpp/story_impl.cpp",
 }
 
 

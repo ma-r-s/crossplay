@@ -481,3 +481,7 @@ weather       = cloud-sun
 # was the literal pick and reads as Study's sibling at 32px; `chart-column`
 # carries axes that fill in at one bit.
 readingstats = chart-no-axes-column-increasing
+
+# EENK: custom 32x32 1-bit eenk logo mark (checkered card with drop shadow and
+# bold 'e' from eenky), spliced into ToyboxIcons.h by hand rather than
+# generated from Lucide (same pattern as connectfour and yahtzee).

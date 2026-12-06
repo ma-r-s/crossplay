@@ -1,0 +1,4 @@
+# Vendored code: keep byte-identical to t0mg/eenk lib/EenkCore so re-syncs diff
+# cleanly. clang-format -style=file stops at the nearest .clang-format.
+DisableFormat: true
+SortIncludes: Never

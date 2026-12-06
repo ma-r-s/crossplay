@@ -1362,48 +1362,52 @@ void loop() {
 
   devmode::update();
 
+  // fork-local seam: yield the serial stream while an activity (EENK library)
+  // speaks its own USB transfer protocol.
+  if (!activityManager.ownsSerialStream()) {
 #if CROSSPOINT_DEV_SERIAL_BRIDGE
-  // Dev builds route all serial commands (screenshot included) through the
-  // bridge on the board's own transport, so exactly one reader owns the
-  // stream.
-  devbridge::update();
+    // Dev builds route all serial commands (screenshot included) through the
+    // bridge on the board's own transport, so exactly one reader owns the
+    // stream.
+    devbridge::update();
 #else
-  // Handle incoming serial commands,
-  // nb: we use logSerial from logging to avoid deprecation warnings
-  if (logSerial.available() > 0) {
-    String line = logSerial.readStringUntil('\n');
-    if (line.startsWith("CMD:")) {
-      String cmd = line.substring(4);
-      cmd.trim();
-      if (cmd == "SCREENSHOT") {
-        const uint32_t bufferSize = display.getBufferSize();
-        const uint8_t* buf = display.getFrameBuffer();
-        if (buf == nullptr) {
-          // Say so. Silence here is indistinguishable at the host from a wedged
-          // cable, and it costs the caller the full screenshot timeout to learn
-          // nothing.
-          pacedLine("ERR SCREENSHOT no framebuffer\n", 1000);
-        } else {
-          char head[48];
-          snprintf(head, sizeof(head), "SCREENSHOT_START:%u\n", bufferSize);
-          // Checked, not fired and forgotten: a header that went out short
-          // hands the host a truncated digit string to parse as the frame
-          // length, and 48KB of payload it cannot frame follows it.
-          if (!pacedLine(head, 1000)) {
-            LOG_ERR("MAIN", "screenshot: header did not go out");
-          } else if (pacedWrite(buf, bufferSize, 5000)) {
-            pacedLine("SCREENSHOT_END\n", 1000);
+    // Handle incoming serial commands,
+    // nb: we use logSerial from logging to avoid deprecation warnings
+    if (logSerial.available() > 0) {
+      String line = logSerial.readStringUntil('\n');
+      if (line.startsWith("CMD:")) {
+        String cmd = line.substring(4);
+        cmd.trim();
+        if (cmd == "SCREENSHOT") {
+          const uint32_t bufferSize = display.getBufferSize();
+          const uint8_t* buf = display.getFrameBuffer();
+          if (buf == nullptr) {
+            // Say so. Silence here is indistinguishable at the host from a wedged
+            // cable, and it costs the caller the full screenshot timeout to learn
+            // nothing.
+            pacedLine("ERR SCREENSHOT no framebuffer\n", 1000);
           } else {
-            // The terminator ONLY when every byte went. Printing it anyway
-            // tells the host a short frame is a whole one, which it then saves
-            // with this very text over the image tail.
-            pacedLine("\nERR SCREENSHOT truncated\n", 1000);
+            char head[48];
+            snprintf(head, sizeof(head), "SCREENSHOT_START:%u\n", bufferSize);
+            // Checked, not fired and forgotten: a header that went out short
+            // hands the host a truncated digit string to parse as the frame
+            // length, and 48KB of payload it cannot frame follows it.
+            if (!pacedLine(head, 1000)) {
+              LOG_ERR("MAIN", "screenshot: header did not go out");
+            } else if (pacedWrite(buf, bufferSize, 5000)) {
+              pacedLine("SCREENSHOT_END\n", 1000);
+            } else {
+              // The terminator ONLY when every byte went. Printing it anyway
+              // tells the host a short frame is a whole one, which it then saves
+              // with this very text over the image tail.
+              pacedLine("\nERR SCREENSHOT truncated\n", 1000);
+            }
           }
         }
       }
     }
-  }
 #endif
+  }
 
   // Check for any user activity (button press or release) or active background work
   static unsigned long lastActivityTime = millis();

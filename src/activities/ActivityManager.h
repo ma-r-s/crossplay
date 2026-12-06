@@ -147,6 +147,7 @@ class ActivityManager {
 
   bool preventAutoSleep() const;
   bool requiresExclusiveStorageLoop() const;
+  bool ownsSerialStream() const;
   bool isReaderActivity() const;
 
   // The name of the activity on screen, or "" when there is none. A
