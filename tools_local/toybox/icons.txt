@@ -481,3 +481,8 @@ weather       = cloud-sun
 # was the literal pick and reads as Study's sibling at 32px; `chart-column`
 # carries axes that fill in at one bit.
 readingstats = chart-no-axes-column-increasing
+
+# SIGN: a signpost. The app is a sign for a desk or a door, and signpost is the one Lucide mark
+# that says so at 32px; door-closed reads as a lock and badge as a medal. Spliced into
+# ToyboxIcons.h by hand per the warning at the top of this file.
+sign = signpost
