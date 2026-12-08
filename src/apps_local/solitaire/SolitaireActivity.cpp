@@ -56,6 +56,8 @@ void SolitaireActivity::onEnter() {
   // text wants a tall one.
   renderer.setOrientation(GfxRenderer::Orientation::LandscapeCounterClockwise);
   toybox::ensureFonts(renderer);
+  themeTokens_ = toybox::themeTokens();
+  themeTokens_.headerHeight = solitaireui::kHeaderBand;
 
   hasGame = loadGame();
   if (hasGame) drawThree = game.drawThree();
@@ -285,17 +287,9 @@ void SolitaireActivity::render(RenderLock&&) {
   // too tight -- the title's cap-centring is sized for the band, and at 48 the
   // bowl of the S and the leg of the R were sliced off by the bar's own bottom
   // edge. 56 is the smallest that clears the descender box.
-  // Built once, not per frame. Screen refers to this rather than copying it, so
-  // it only has to outlive the screen -- and a function-local static outlives
-  // everything, which a named local did at the cost of 2712 bytes of ThemeTokens
-  // on the render task's stack every repaint. That task overflowed on this very
-  // path in v1.12.45 (card #398).
-  static const fui::ThemeTokens tokens = [] {
-    fui::ThemeTokens t = toybox::themeTokens();
-    t.headerHeight = solitaireui::kHeaderBand;
-    return t;
-  }();
-  toybox::Screen screen(frame, tokens);
+  // Held on the activity (built once in onEnter): stays off the render task's
+  // stack without pinning 1.7 KB of static internal DRAM while closed.
+  toybox::Screen screen(frame, themeTokens_);
 
   if (view == View::Board) {
     ui::BoardModel model;

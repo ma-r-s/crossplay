@@ -31,7 +31,11 @@
     #define MAX_BLOCKS 256
 #endif
 
-#define BUFLEN 4096
+// FORK CHANGE: 256 instead of 4096. Two translation units (board_util.c,
+// control.c) hold static char buf[BUFLEN] solely for short log/error messages
+// (flog is always NULL on device), so 4096 pinned 8 KB of internal DRAM from
+// boot. slist_str_as_* bounds-check against BUFLEN.
+#define BUFLEN 256
 #define INVALID_VERTEX  999
 //------------------------------- Data Structures -----------------------------
 typedef unsigned char Byte;
@@ -86,8 +90,10 @@ extern Mark *mark1, *mark2;
 extern FILE *flog;                          // FILE to log messages
 extern int  c1,c2;                          // counters for messages
 extern int  verbosity;                      // 0, 1 or 2
+#ifdef MICHI_LARGE_PATTERNS
 extern char large_board[LARGE_BOARDSIZE];
 extern int  large_coord[BOARDSIZE]; // mapping: c in board -> cl in large_board
+#endif
 
 //================================== Code =====================================
 //--------------------------- Functions in board.c ----------------------------

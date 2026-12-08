@@ -100,6 +100,8 @@ std::unique_ptr<Activity> HeartsActivity::create(GfxRenderer& renderer, MappedIn
 void HeartsActivity::onEnter() {
   renderer.setOrientation(GfxRenderer::Orientation::LandscapeCounterClockwise);
   toybox::ensureFonts(renderer);
+  themeTokens_ = toybox::themeTokens();
+  themeTokens_.headerHeight = heartsui::kHeaderBand;
   rng = static_cast<uint32_t>(millis()) | 1u;
   // A PREFERENCE HAS TO SURVIVE LEAVING. Picking ROOKIE and coming back to a
   // Sharp table -- mid-saved-game -- is the setting silently undoing itself.
@@ -625,14 +627,9 @@ void HeartsActivity::render(RenderLock&&) {
   interactionsReady = false;
   toybox::Frame frame(target, target.deviceContext(), noInput, interactions);
 
-  // Built once, not per frame: a named local costs 2712 bytes of ThemeTokens on
-  // the render task's stack every repaint, which overflowed it in v1.12.45.
-  static const fui::ThemeTokens tokens = [] {
-    fui::ThemeTokens t = toybox::themeTokens();
-    t.headerHeight = ui::kHeaderBand;
-    return t;
-  }();
-  toybox::Screen screen(frame, tokens);
+  // Held on the activity (built once in onEnter): stays off the render task's
+  // stack without pinning 1.7 KB of static internal DRAM while closed.
+  toybox::Screen screen(frame, themeTokens_);
 
   // `view` says which DOOR we came through -- menu, rules, or the game -- and
   // the game's own phase says which of its screens is showing. It used to say

@@ -1,6 +1,8 @@
 #include "ToyBattleBrain.h"
 
 #include <cstring>
+#include <memory>
+#include <new>
 
 namespace toybattle {
 namespace {
@@ -292,7 +294,7 @@ int evaluate(const Game& v, int seat, const uint8_t* unseen, int opponentRackSiz
 // Candidate moves
 // ---------------------------------------------------------------------------
 
-int candidates(const Observation& obs, Move* out, int max) {
+int candidatesWithSteps(const Observation& obs, Move* out, int max, Step* steps, Step* extra) {
   const Game& v = obs.view;
   const Terrain& b = v.board();
   const int seat = obs.seat;
@@ -308,15 +310,12 @@ int candidates(const Observation& obs, Move* out, int max) {
     int& n;
     const int max;
     ~Ceiling() {
-      if (n >= max) ++cost.ceilingHits;
+      if (n >= max) ++detail::cost.ceilingHits;
     }
   } ceiling{n, max};
 
   if (v.isLegal(Move::draw())) add(Move::draw());
 
-  // Off the stack for the same reason, and sized by measurement: 49 was the
-  // most placements any position offered.
-  static Step steps[kMaxPlacementsOffered];
   const int placements = v.legalPlacements(seat, steps, kMaxPlacementsOffered);
 
   for (int i = 0; i < placements && n < max; ++i) {
@@ -345,7 +344,6 @@ int candidates(const Observation& obs, Move* out, int max) {
       Game staged = v;
       if (staged.apply(Move::place(slot, kind, false))) {
         staged.turn = static_cast<uint8_t>(seat);
-        static Step extra[kMaxPlacementsOffered];
         const int m2 = staged.legalPlacements(seat, extra, kMaxPlacementsOffered);
         const int cap = m2 < 24 ? m2 : 24;
         for (int j = 0; j < cap && n < max; ++j) {
@@ -409,6 +407,18 @@ int candidates(const Observation& obs, Move* out, int max) {
   return n;
 }
 
+int candidates(const Observation& obs, Move* out, int max) {
+  std::unique_ptr<Step[]> buf(new (std::nothrow) Step[kMaxPlacementsOffered * 2]);
+  if (!buf) {
+    if (max > 0 && obs.view.isLegal(Move::draw())) {
+      out[0] = Move::draw();
+      return 1;
+    }
+    return 0;
+  }
+  return candidatesWithSteps(obs, out, max, buf.get(), buf.get() + kMaxPlacementsOffered);
+}
+
 }  // namespace detail
 
 // ---------------------------------------------------------------------------
@@ -461,25 +471,41 @@ Policy policyFor(Skill skill) {
 Move chooseMove(const Observation& obs, Skill skill) { return chooseMove(obs, policyFor(skill)); }
 
 Move chooseMove(const Observation& obs, const Policy& policy) {
-  // Static, not local. `Move` is 34 bytes and this used to be a 512-entry array
-  // on the stack -- 17KB, against a task stack of a few thousand and a house
-  // rule of 256 bytes for a local. The simulator never showed it because a
-  // desktop stack swallows it; a device would have smashed straight through.
-  //
-  // 384 is measured, not guessed: the worst position over 400 games offered
-  // 363 candidates. There is one brain and one turn at a time, so a shared
-  // buffer is safe here, and the cap logs rather than truncating in silence.
-  // Every position the search holds is static for the same reason `options` is.
-  // A Game is 148 bytes and an Observation 160, and the reply search wants six
-  // of them live at once -- about 900 bytes of locals against this project's
-  // 256-byte rule, on a device whose task stacks are a few thousand. There is
-  // one brain and one turn at a time, so sharing them is safe; the last version
-  // of this file put 17KB on the stack and the simulator never noticed.
-  static Game after, worstReply, reply, counter;
-  static Observation foeObs, back;
-  static Move options[kMaxCandidates];
+  // Heap-allocated per search rather than stack or static: `Move` is 34 bytes
+  // and the scratch set is ~22 KB -- too big for the task stack, and keeping it
+  // in static .bss pinned 22 KB of internal DRAM from boot even when Toy Battle
+  // was never opened. Above 4 KB it lands in PSRAM on S3 boards and releases
+  // when the search returns.
+  struct SearchScratch {
+    Game after;
+    Game worstReply;
+    Game reply;
+    Game counter;
+    Observation foeObs;
+    Observation back;
+    Move options[kMaxCandidates];
+    int scores[kMaxCandidates];
+    Move beam[kMaxBeam];
+    int beamOrder[kMaxBeam];
+    Step steps[kMaxPlacementsOffered];
+    Step extra[kMaxPlacementsOffered];
+  };
+  std::unique_ptr<SearchScratch> scratch(new (std::nothrow) SearchScratch{});
+  if (!scratch) return Move::draw();
+
+  Game& after = scratch->after;
+  Game& worstReply = scratch->worstReply;
+  Game& reply = scratch->reply;
+  Game& counter = scratch->counter;
+  Observation& foeObs = scratch->foeObs;
+  Observation& back = scratch->back;
+  Move* const options = scratch->options;
+  int* const scores = scratch->scores;
+  Move* const beam = scratch->beam;
+  int* const beamOrder = scratch->beamOrder;
+
   const uint32_t startPositions = detail::cost.positions;
-  const int n = detail::candidates(obs, options, kMaxCandidates);
+  const int n = detail::candidatesWithSteps(obs, options, kMaxCandidates, scratch->steps, scratch->extra);
   if (n == 0) return Move::draw();  // nothing is legal; the caller is about to end the game
 
   const int seat = obs.seat;
@@ -487,7 +513,6 @@ Move chooseMove(const Observation& obs, const Policy& policy) {
   Move chosen = options[0];
   int bestScore = kLoss - 1;
   uint32_t bestJitter = 0;
-  static int scores[kMaxCandidates];
 
   // Ties are broken by a hash of the position and the candidate, not by board
   // order. Deterministic, so the same position always produces the same move --
@@ -533,8 +558,6 @@ Move chooseMove(const Observation& obs, const Policy& policy) {
     // The greedy score above is the ordering, so a move has to survive being
     // answered rather than merely look good before anyone answers.
     const int width = policy.beam < n ? policy.beam : n;
-    static Move beam[kMaxBeam];
-    static int beamOrder[kMaxBeam];
     int taken = 0;
     for (int slot = 0; slot < width; ++slot) {
       int pick = -1;
@@ -565,7 +588,7 @@ Move chooseMove(const Observation& obs, const Policy& policy) {
         // would have to make. The reply is therefore not an oracle reading our
         // hand -- it is the same kind of reasoning, pointed the other way.
         foeObs = observe(after, other(seat));
-        const int m = detail::candidates(foeObs, options, kMaxCandidates);
+        const int m = detail::candidatesWithSteps(foeObs, options, kMaxCandidates, scratch->steps, scratch->extra);
         worstReply = after;
         int worstForThem = kLoss - 1;
         for (int j = 0; j < m; ++j) {
@@ -593,7 +616,7 @@ Move chooseMove(const Observation& obs, const Policy& policy) {
             // giving something up can pay, because it is the first one that can
             // see what it buys. Greedy here rather than another beam: widening
             // the last ply squares the cost for the ply that matters least.
-            const int mine = detail::candidates(back, options, kMaxCandidates);
+            const int mine = detail::candidatesWithSteps(back, options, kMaxCandidates, scratch->steps, scratch->extra);
             int bestCounter = kLoss - 1;
             for (int j = 0; j < mine; ++j) {
               counter = back.view;
