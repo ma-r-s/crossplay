@@ -909,9 +909,10 @@ button:focus-visible {
   font-size: 1.32rem;
   line-height: 1.36;
 }
-/* Photos the owners posted of their own devices, each beside what that owner
- * wrote. The rule sits between photo and quote, so every quote in the
- * section, with a picture or without, hangs from the same 3px line. */
+/* CrossPlay on real devices, owners' own photos and stills from reviews, each
+ * beside what that person wrote or said. The rule sits between photo and
+ * quote, so every quote in the section, with a picture or without, hangs from
+ * the same 3px line. */
 .said-photos {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -931,6 +932,10 @@ button:focus-visible {
   font-family: var(--serif);
   font-size: 1.32rem;
   line-height: 1.36;
+}
+/* A hyphenated word in a quote that must not split across two lines. */
+.nobreak {
+  white-space: nowrap;
 }
 .said-hint {
   display: none;

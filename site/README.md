@@ -654,10 +654,17 @@ The full collection they were picked from, with every source, is
 `feedback/README.md` at the workspace root. It is outside the repository on
 purpose: it quotes private messages whole.
 
-The three photos in `assets/said/` are posters' own pictures from that Seeed
-group, used with the group owners' agreement and shown beside what the same
-person wrote, attributed the same way. Each is cropped to 3:4, resized to
-720x960 and stripped of metadata. Convert the colour profile to sRGB BEFORE
+The nine photos in `assets/said/` come from two places. Four are posters' own
+pictures from that Seeed group, used with the group owners' agreement and shown
+beside what the same person wrote, attributed the same way. Five are stills
+from public YouTube reviews, one per video, each beside what the reviewer said
+on camera (copied from the video's own captions) and credited by channel name
+with a link to the moment in the video. The full set they were picked from,
+28 frames and every owner photo, is `feedback/youtube/` and
+`feedback/facebook/`; a photo goes on the site only when the device fills it
+and the screen reads. Each is cropped to 3:4 and stripped of metadata. Owner
+photos are resized to 720x960; the stills stay at the size the frame gave
+(480x640, one 600x800) rather than being blown up. Convert the colour profile to sRGB BEFORE
 stripping it: two of the originals are Display P3, and a P3 file with its
 profile removed renders washed out. On a phone the photo row and the quote
 row are the shelf's swipe track; nothing in the section moves by itself.
