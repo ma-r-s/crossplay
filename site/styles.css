@@ -919,6 +919,12 @@ button:focus-visible {
   gap: clamp(1.5rem, 3vw, 2.5rem);
   margin-top: 3rem;
 }
+/* A photo left alone on the last row sits in the middle column, so the row
+ * ends on a picture rather than a gap. A flex parent (the phone strip)
+ * ignores grid-column, so this only acts on the grid. */
+.said-photos figure:last-child:nth-child(3n + 1) {
+  grid-column: 2;
+}
 .said-photos img {
   display: block;
   width: 100%;
