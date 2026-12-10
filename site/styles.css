@@ -909,14 +909,29 @@ button:focus-visible {
   font-size: 1.32rem;
   line-height: 1.36;
 }
-/* Photos the owners posted of their own devices, each beside what that owner
- * wrote. The rule sits between photo and quote, so every quote in the
- * section, with a picture or without, hangs from the same 3px line. */
+/* CrossPlay on real devices, owners' own photos and stills from reviews, each
+ * beside what that person wrote or said. The rule sits between photo and
+ * quote, so every quote in the section, with a picture or without, hangs from
+ * the same 3px line. One row at every width, three in view on a desktop, so
+ * more photos never make the page longer; assets/said.js moves it on one
+ * photo at a time and loops it. Without the script it is swiped by hand. */
 .said-photos {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: clamp(1.5rem, 3vw, 2.5rem);
+  --said-gap: clamp(1.5rem, 3vw, 2.5rem);
+  display: flex;
+  gap: var(--said-gap);
   margin-top: 3rem;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.said-photos::-webkit-scrollbar {
+  display: none;
+}
+.said-photos figure {
+  flex: 0 0 calc((100% - 2 * var(--said-gap)) / 3);
+  scroll-snap-align: start;
+  margin: 0;
 }
 .said-photos img {
   display: block;
@@ -932,6 +947,10 @@ button:focus-visible {
   font-size: 1.32rem;
   line-height: 1.36;
 }
+/* A hyphenated word in a quote that must not split across two lines. */
+.nobreak {
+  white-space: nowrap;
+}
 .said-hint {
   display: none;
   margin: 0.9rem 0 0;
@@ -943,7 +962,8 @@ button:focus-visible {
 }
 /* On a phone both rows become the shelf's swipe track (same widths, same
  * bleed, same reasoning; see .shelf above), so the section is about a screen
- * and a half instead of three. Nothing moves until a thumb moves it. */
+ * and a half instead of three. The photo row also moves on by itself
+ * (assets/said.js); the quote row moves only when a thumb moves it. */
 @media (max-width: 700px) {
   .said-photos,
   .said {
