@@ -21,6 +21,13 @@ Everything above the marker is written by hand.
 
 <!-- releases, newest first -->
 
+### 1.16.3
+
+- A sign for your desk or door (#358)
+- Add a focus timer app (#356)
+- Train Tracks puzzle game (#353)
+- Crossplay 1.16.3
+
 ### 1.16.2
 
 - CrossPlay on the EEGO Reader A4 / A4 Lite (experimental)
