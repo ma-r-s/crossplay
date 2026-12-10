@@ -211,11 +211,11 @@ if [ "${1:-}" = "--flash" ]; then
   shift
   FLASH_ENV="x4pro"
   case "${1:-}" in
-    x4pro|sticky|papermono|gh_release_x4pro|gh_release_sticky|gh_release_papermono) FLASH_ENV="$1"; shift ;;
+    x4pro|sticky|papermono|eego_a4|gh_release_x4pro|gh_release_sticky|gh_release_papermono|gh_release_eego_a4) FLASH_ENV="$1"; shift ;;
     --*|"") ;;
     # One app slot and the vendor's partitions: it cannot take a Wi-Fi flash.
     picco|gh_release_picco) die "--flash: the BOOX Picco has one app slot and cannot flash itself over Wi-Fi; it takes its app slot over USB (docs/install.md, BOOX Picco)" ;;
-    *) die "--flash: '$1' is not a device env (x4pro, sticky, papermono, gh_release_x4pro, gh_release_sticky, gh_release_papermono)" ;;
+    *) die "--flash: '$1' is not a device env (x4pro, sticky, papermono, eego_a4, gh_release_x4pro, gh_release_sticky, gh_release_papermono, gh_release_eego_a4)" ;;
   esac
   # Whatever follows goes to wifi-flash.sh as it is: --ip when discovery
   # cannot hear the unit, --pair on a fresh Developer Mode session.
@@ -422,7 +422,7 @@ if [ "$_committed" = "1" ]; then
     rm -rf "$REPO/.pio/ship"
     mkdir -p "$_out"
     _kept=0
-    for _env in gh_release_x4pro gh_release_sticky gh_release_papermono gh_release_picco; do
+    for _env in gh_release_x4pro gh_release_sticky gh_release_papermono gh_release_eego_a4 gh_release_picco; do
       if [ -d "$TRIAL/.pio/build/$_env" ]; then
         mkdir -p "$_out/$_env"
         for _f in firmware.bin firmware.elf partitions.bin bootloader.bin; do
@@ -1078,11 +1078,11 @@ if [ "${1:-}" != "--tests" ]; then
   # would mean committed x4pro builds never took the lock at all.
   FW_LOCK="${PLATFORMIO_BUILD_CACHE_DIR:-$WS/.pio-cache}/x4pro.lock"
 
-  BUILD_ENVS="simulator_x4_pro x4pro sticky papermono picco"
+  BUILD_ENVS="simulator_x4_pro x4pro sticky papermono eego_a4 picco"
   [ -n "${FLASH_MODE:-}" ] && BUILD_ENVS="${FLASH_ENV:-x4pro}"
   # --committed checks the release configurations that ship. A normal run
   # builds the development configurations, including their serial bridge.
-  [ -n "${CHECK_BUILD_RELEASE_ENVS:-}" ] && BUILD_ENVS="simulator_x4_pro gh_release_x4pro gh_release_sticky gh_release_papermono gh_release_picco"
+  [ -n "${CHECK_BUILD_RELEASE_ENVS:-}" ] && BUILD_ENVS="simulator_x4_pro gh_release_x4pro gh_release_sticky gh_release_papermono gh_release_eego_a4 gh_release_picco"
 
   # ---- do these builds need to run for THIS change at all? ----------------
   #
