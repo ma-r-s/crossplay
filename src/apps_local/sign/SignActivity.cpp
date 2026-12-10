@@ -578,7 +578,7 @@ void SignActivity::drawCustom() {
       y += f.cut.pitch;
     }
   }
-  char count[16];
+  char count[24];
   snprintf(count, sizeof(count), "%u / %u", static_cast<unsigned>(strlen(custom_)),
            static_cast<unsigned>(sign::MAX_TEXT));
   const int cw = renderer.getTextWidth(toybox::kTileFontId, count);
