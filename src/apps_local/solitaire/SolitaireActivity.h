@@ -68,4 +68,8 @@ class SolitaireActivity final : public Activity {
   // Moves made since the board was last written to the card.
   int unsaved = 0;
   toybox::Interactions interactions;
+  // Owned by the activity rather than function-local static so the 1.7 KB
+  // palette stays off the render stack without pinning internal DRAM when
+  // Solitaire is closed.
+  freeink::ui::ThemeTokens themeTokens_{};
 };

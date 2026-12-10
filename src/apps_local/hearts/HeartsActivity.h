@@ -102,4 +102,8 @@ class HeartsActivity final : public Activity {
   char statusBuffer[64] = {};
   char subStatusBuffer[48] = {};
   toybox::Interactions interactions;
+  // Owned by the activity rather than function-local static so the 1.7 KB
+  // palette stays off the render stack without pinning internal DRAM when
+  // Hearts is closed.
+  freeink::ui::ThemeTokens themeTokens_{};
 };
