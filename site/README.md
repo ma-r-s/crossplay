@@ -639,3 +639,41 @@ in USB drive mode; that is a desk check.
 `docs/identity.md` governs the copy and the look, and it is worth reading before
 changing either. The short version: black and white on purpose, screenshots are
 the artwork, say the thing rather than the category, and never fake the panel.
+
+## Word of mouth
+
+The quotes in the `#said` section are real and unsolicited, copied as their
+authors wrote them. The rule for who gets named: a handle appears only where the
+person said it in public (a GitHub issue, a YouTube comment) and links to the
+original. Anything that arrived privately -- the report box, email, Seeed's
+members-only Sticky group on Facebook -- is attributed by device and channel
+("An X4 Pro owner, through the report box") and never by name, unless that
+person has said yes to being named.
+
+The full collection they were picked from, with every source, is
+`feedback/README.md` at the workspace root. It is outside the repository on
+purpose: it quotes private messages whole.
+
+The ten photos in `assets/said/` come from two places. Five are posters' own
+pictures from that Seeed group, used with the group owners' agreement and shown
+beside what the same person wrote, attributed the same way. Five are stills
+from public YouTube reviews, one per video, each beside what the reviewer said
+on camera (copied from the video's own captions) and credited by channel name
+with a link to the moment in the video. The full set they were picked from,
+28 frames and every owner photo, is `feedback/youtube/` and
+`feedback/facebook/`; a photo goes on the site when the device fills it and
+the screen reads. The hot pot dinner is the one exception, kept by choice: the
+Sticky is small there, but the scene is the point. Each is cropped to 3:4 and
+stripped of metadata. Owner photos are resized to 720x960; the stills stay at
+the size the frame gave (480x640, one 600x800) rather than being blown up.
+Convert the colour profile to sRGB BEFORE stripping it: two of the originals
+are Display P3, and a P3 file with its profile removed renders washed out.
+
+The photos are ONE row at every width (three in view on a desktop), so adding a
+photo never makes the page longer. Mario asked for that twice; a grid that grew
+a row per three photos was built once and stopped before it shipped.
+`assets/said.js` moves the row on one photo every four seconds and loops it
+forever by following the photos with a hidden copy of themselves. It holds
+still under a mouse, while it has focus, for eight seconds after a swipe, off
+screen and in a hidden tab, and never starts for reduced motion. On a phone
+the quote row is the shelf's swipe track and only moves under a thumb.

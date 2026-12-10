@@ -486,3 +486,10 @@ readingstats = chart-no-axes-column-increasing
 # that says so at 32px; door-closed reads as a lock and badge as a medal. Spliced into
 # ToyboxIcons.h by hand per the warning at the top of this file.
 sign = signpost
+# POMODORO: a stopwatch, a ring with a crown and one hand, echoing the progress ring the
+# app draws. `hourglass` is Forehead's, and `clock` reads as a clock app rather than a
+# countdown. Spliced into ToyboxIcons.h by hand per the warning at the top of this file.
+pomodoro = timer
+# TRAIN TRACKS: a curved length of track with its sleepers, which is the game's
+# own material. Spliced into ToyboxIcons.h by hand (see the warning at the top).
+traintracks = train-track
