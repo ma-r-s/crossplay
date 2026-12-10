@@ -54,7 +54,15 @@ constexpr int16_t kDiceBandHeight = kDieSize;
 // 35 the digits' ink met the box's bottom border and read as a smudge rather
 // than a number. The fifteen pixels the top gutter needs are NOT available
 // here.
-constexpr int16_t kLineHeight = 36;
+//
+// Thirty-three on the EEGO A4, whose panel is thirty-two rows shorter: fifteen
+// lines of 33 are the most that still end a gutter above the ROLL capsule. The box keeps
+// its 24px there, so the digits sit in it exactly as they do at 36.
+constexpr int16_t kLineHeight = toybox::kPanelLong == 800 ? 36 : 33;
+constexpr int16_t kBoxHeight = 24;
+constexpr int16_t kBoxInset = (kLineHeight - kBoxHeight) / 2 - 2;
+static_assert(toybox::kPanelLong != 800 || (kBoxInset == 4 && kLineHeight - 12 == kBoxHeight),
+              "the 800px boards keep the box Mario passed");
 constexpr int16_t kColumnHeaderHeight = 22;
 // The air below the dice, and the whole of this screen's remaining slack.
 //
@@ -72,8 +80,10 @@ constexpr int16_t kColumnHeaderHeight = 22;
 // air between the dice and the word YOU.
 constexpr int16_t kDiceToTable = 1;
 // Where the two score columns end. The name has everything to the left of them.
-constexpr int16_t kYourRight = 336;
-constexpr int16_t kTheirRight = 464;
+// From the panel's right margin, so a wider panel does not leave its spare
+// width as a blank strip down the right of the card: 336 and 464 at 480.
+constexpr int16_t kTheirRight = toybox::kPanelShort - toybox::kMargin;
+constexpr int16_t kYourRight = kTheirRight - 128;
 constexpr int16_t kBoxWidth = 62;
 
 // Line indices in the drawn table. Categories occupy their own index up to the
@@ -196,8 +206,8 @@ void drawNumber(toybox::Screen& screen, const int16_t right, const int16_t y, co
 // pixel. kRule is the lightest weight that survives 220ppi for load-bearing
 // work.
 void drawEmptyBox(toybox::Screen& screen, const int16_t right, const int16_t y) {
-  screen.target().stroke(fui::makeRect(static_cast<int16_t>(right - kBoxWidth), static_cast<int16_t>(y + 4), kBoxWidth,
-                                       static_cast<int16_t>(kLineHeight - 12)),
+  screen.target().stroke(fui::makeRect(static_cast<int16_t>(right - kBoxWidth), static_cast<int16_t>(y + kBoxInset),
+                                       kBoxWidth, kBoxHeight),
                          fui::Paint::solid(fui::Color::Black), toybox::kRule);
 }
 

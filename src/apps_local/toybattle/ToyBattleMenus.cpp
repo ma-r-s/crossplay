@@ -399,8 +399,8 @@ int mapsPerPage() {
   // on its own answer.
   // kChromeHeight, not the band plus a hand-spelled gap and rule: the same
   // number, but one that moves when the chrome does.
-  const int16_t room =
-      static_cast<int16_t>(800 - toybox::kChromeHeight - toybox::kGutter * 3 - toybox::kMargin - kDotsBand);
+  const int16_t room = static_cast<int16_t>(toybox::kPanelLong - toybox::kChromeHeight - toybox::kGutter * 3 -
+                                            toybox::kMargin - kDotsBand);
   const int fits = (room + toybox::kGutter) / (kMapCard + toybox::kGutter);
   return fits < 1 ? 1 : fits;
 }

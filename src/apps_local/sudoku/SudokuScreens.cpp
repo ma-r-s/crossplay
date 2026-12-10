@@ -40,16 +40,27 @@ constexpr int16_t kBoardTop = toybox::kChromeHeight + toybox::kGutter;
 // no press feedback) or claim them (a hit test that no longer matches what was
 // drawn). Sharing an edge means the pair below is an exact inverse, which is
 // what host-tests/ui asserts over every pixel of the pad.
-constexpr int16_t kPadKey = 69;
+//
+// THE KEY IS SOLVED FOR, not typed: the largest key, up to the 69 the 800px
+// panels use, whose pad still leaves a gutter under the board. On the EEGO A4's
+// 768px panel the cells keep their 50 and the keys give the 30px, to 59.
+constexpr int16_t padKeyFor(const int16_t panelLong) {
+  int16_t key = 69;
+  while (key > 0 && panelLong - toybox::kMargin - 3 * key - (kBoardTop + kBoardOuter) < toybox::kGutter) --key;
+  return key;
+}
+constexpr int16_t kPadKey = padKeyFor(toybox::kPanelLong);
 constexpr int16_t kPadSide = 3 * kPadKey;
-constexpr int16_t kRailRow = 61;
-constexpr int16_t kRailRowGap = (kPadSide - 3 * kRailRow) / 2;
+constexpr int16_t kRailRowGap = 12;
+constexpr int16_t kRailRow = (kPadSide - 2 * kRailRowGap) / 3;
 
-constexpr int16_t kPadTop = 800 - toybox::kMargin - kPadSide;
+constexpr int16_t kPadTop = toybox::kPanelLong - toybox::kMargin - kPadSide;
 constexpr int16_t kRailGap = kPadTop - (kBoardTop + kBoardOuter);
 
-static_assert(kPadSide == 207, "the pad is three keys wide");
-static_assert(kPadTop + kPadSide == 800 - toybox::kMargin, "the pad ends on the page's bottom margin");
+static_assert(toybox::kPanelLong != 800 || (kPadKey == 69 && kRailRow == 61),
+              "the 800px boards keep the pad Mario passed");
+static_assert(kPadKey >= 56, "a pad key this small is a hard target on a panel with no press feedback");
+static_assert(kPadTop + kPadSide == toybox::kPanelLong - toybox::kMargin, "the pad ends on the page's bottom margin");
 static_assert(kRailGap >= toybox::kGutter, "the pad needs air under the grid");
 static_assert(3 * kRailRow + 2 * kRailRowGap == kPadSide, "the rail is exactly as tall as the pad");
 static_assert(kRailRowGap > 0, "three rail rows have to fit beside the pad");
