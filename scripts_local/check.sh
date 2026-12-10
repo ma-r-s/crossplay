@@ -422,13 +422,14 @@ if [ "$_committed" = "1" ]; then
     rm -rf "$REPO/.pio/ship"
     mkdir -p "$_out"
     _kept=0
-    # The count below is derived from this list, never typed: a board added
-    # here and a 16 left standing made the gate's images "none" (20 of 16) and
-    # stopped the first EEGO release after a green gate.
-    _release_envs="gh_release_x4pro gh_release_sticky gh_release_papermono gh_release_eego_a4 gh_release_picco"
+    # The expected total is counted by this loop, never typed: a board added
+    # to the list with a 16 left standing made the gate's images "none" (20 of
+    # 16) and stopped the first EEGO release after a green gate. The list stays
+    # literal on the for line, where each board's suite looks for its name.
     _per_env="firmware.bin firmware.elf partitions.bin bootloader.bin"
-    _want=$(( $(echo $_release_envs | wc -w) * $(echo $_per_env | wc -w) ))
-    for _env in $_release_envs; do
+    _want=0
+    for _env in gh_release_x4pro gh_release_sticky gh_release_papermono gh_release_eego_a4 gh_release_picco; do
+      _want=$((_want + $(echo $_per_env | wc -w)))
       if [ -d "$TRIAL/.pio/build/$_env" ]; then
         mkdir -p "$_out/$_env"
         for _f in $_per_env; do

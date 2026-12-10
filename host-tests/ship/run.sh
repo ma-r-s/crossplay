@@ -758,7 +758,7 @@ fi
 # from it, and ship.sh packages the same boards.
 GATE="$ROOT/scripts_local/check.sh"
 envs_of() { printf '%s\n' $1 | grep '^gh_release_' | sort | tr '\n' ' '; }
-HANDOFF="$(envs_of "$(sed -n 's/^ *_release_envs="\(.*\)"$/\1/p' "$GATE")")"
+HANDOFF="$(envs_of "$(grep -m1 'for _env in gh_release_' "$GATE" | sed -n 's/.*for _env in \(.*\); do.*/\1/p')")"
 BUILT="$(envs_of "$(grep 'CHECK_BUILD_RELEASE_ENVS:-' "$GATE" | sed -n 's/.*BUILD_ENVS="\(.*\)".*/\1/p')")"
 PACKED="$(envs_of "$(printf '%s\n' "$CODE" | sed -n 's/^for env_name in \(.*\); do$/\1/p')")"
 checks=$((checks + 1))
