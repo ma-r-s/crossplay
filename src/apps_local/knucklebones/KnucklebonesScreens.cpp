@@ -55,10 +55,13 @@ void toyboxChrome(toybox::Screen& screen, const char* title, const char* rightLa
 // had, the die keeps the eight below it, and the capsule's clearance absorbs
 // the difference. Every number below follows from the one above it, so the
 // next thing that moves cannot silently spend this gap again.
-constexpr int16_t kCell = 73;
 constexpr int16_t kCellGap = 6;
-constexpr int16_t kGridSide = kCell * kb::kColumns + kCellGap * (kb::kColumns - 1);
 constexpr int16_t kScoreBand = 28;
+// What is left over above the capsule, which is where the chrome's nine pixels
+// were taken from. A static_assert below rather than a comment: this is the
+// slack the whole ladder spends, and the next change to any number on it will
+// land here.
+constexpr int16_t kCapsuleTop = toybox::kPanelLong - toybox::kMargin - toybox::kPillHeight;
 // The opponent's grid, and the one number on this ladder that had to move: its
 // dithered ground is outset 4px, so a grid at the old literal 90 painted its
 // marker at 86, three pixels under the header rule. Derived rather than typed,
@@ -67,18 +70,31 @@ constexpr int16_t kScoreBand = 28;
 constexpr int16_t kGroundOutset = 4;
 constexpr int16_t kTheirsTop = toybox::kChromeHeight + toybox::kGutter + kGroundOutset;
 constexpr int16_t kScoreGap = 4;
-constexpr int16_t kTheirsScoreTop = kTheirsTop + kGridSide + kScoreGap;
 // The two gaps around the die, both carried over from the layout Mario passed:
 // eighteen above, eight below. The one above is the one he ruled on.
 constexpr int16_t kDieGapAbove = 18;
 constexpr int16_t kDieGapBelow = 8;
+// THE CELL IS SOLVED FOR, not typed. Every gap above is a ruling or a measured
+// clearance, so on a shorter panel the cells are what give: the largest cell
+// whose ladder still ends 8px over the capsule. 73 on the 800px panels, where
+// the ladder lands exactly on it; 68 on the EEGO A4's 768.
+constexpr int16_t ladderBottom(const int16_t cell) {
+  return static_cast<int16_t>(kTheirsTop + 2 * (cell * kb::kColumns + kCellGap * (kb::kColumns - 1)) +
+                              2 * (kScoreGap + kScoreBand) + kDieGapAbove + cell + kDieGapBelow + 8);
+}
+constexpr int16_t fitCell() {
+  int16_t cell = 73;
+  while (cell > 0 && ladderBottom(cell) > kCapsuleTop) --cell;
+  return cell;
+}
+constexpr int16_t kCell = fitCell();
+static_assert(kCell >= 60, "knucklebones cells this small no longer read as dice");
+static_assert(toybox::kPanelLong != 800 || kCell == 73, "the 800px boards keep the cell Mario passed");
+constexpr int16_t kGridSide = kCell * kb::kColumns + kCellGap * (kb::kColumns - 1);
+constexpr int16_t kTheirsScoreTop = kTheirsTop + kGridSide + kScoreGap;
 constexpr int16_t kDieTop = kTheirsScoreTop + kScoreBand + kDieGapAbove;
 constexpr int16_t kYoursTop = kDieTop + kCell + kDieGapBelow;
 constexpr int16_t kYoursScoreTop = kYoursTop + kGridSide + kScoreGap;
-// What is left over above the capsule, which is where the chrome's nine pixels
-// were taken from. A static_assert rather than a comment: this is the slack the
-// whole ladder spends, and the next change to any number above will land here.
-constexpr int16_t kCapsuleTop = 800 - toybox::kMargin - toybox::kPillHeight;
 static_assert(kYoursScoreTop + kScoreBand + 8 <= kCapsuleTop, "the knucklebones ladder has overrun the status capsule");
 
 // The die drawn inside every cell.

@@ -674,8 +674,10 @@
           <label><input type="radio" name="install-device" value="x4pro" checked> Xteink X4 Pro</label>
           <label><input type="radio" name="install-device" value="sticky"> Seeed reTerminal Sticky</label>
           <label><input type="radio" name="install-device" value="papermono"> M5Stack PaperMono / Lite</label>
+          <label><input type="radio" name="install-device" value="eego_a4"> EEGO Reader A4 / A4 Lite (experimental)</label>
         </fieldset>
         <p class="installer-fine">PaperMono / Lite: hold the power button for about two seconds until the red LED flashes, then release it to enter download mode.</p>
+        <p class="installer-fine">EEGO A4: experimental. Nobody working on CrossPlay has one yet, so it has not been installed on a real unit. Installing replaces the reader's own firmware; <a href="https://github.com/ma-r-s/crossplay/blob/xteink/docs/eego.md">back it up first</a>.</p>
         <button class="btn primary" type="button" id="installButton">Install on Xteink X4 Pro</button>
         <div class="installer-bar" id="installBar" hidden><span id="installBarFill"></span></div>
         <p class="installer-status" id="installStatus" role="status" aria-live="polite"></p>
@@ -691,7 +693,7 @@
       <details class="by-hand">
         <summary>What it changes</summary>
         <ul class="steps">
-          <li>Only the <strong>Xteink X4 Pro</strong>, the <strong>Seeed reTerminal Sticky</strong> and the <strong>M5Stack PaperMono / Lite</strong>. The <strong>BOOX Picco</strong> installs by hand only, below. For any other device, <a href="https://crosspointreader.com/">CrossPoint</a> upstream is the right answer.</li>
+          <li>Only the <strong>Xteink X4 Pro</strong>, the <strong>Seeed reTerminal Sticky</strong>, the <strong>M5Stack PaperMono / Lite</strong> and, experimentally, the <strong>EEGO Reader A4 / A4 Lite</strong>. The <strong>BOOX Picco</strong> installs by hand only, below. For any other device, <a href="https://crosspointreader.com/">CrossPoint</a> upstream is the right answer.</li>
           <li>After this, no more cables: <strong>Settings &rarr; Check for updates</strong> does the rest over Wi-Fi.</li>
           <li>Flashing stock CrossPoint over the top returns the device exactly to where it was.</li>
         </ul>
@@ -700,11 +702,11 @@
       <details class="by-hand">
         <summary>Or install it by hand</summary>
         <ol class="steps">
-          <li><strong>Download your device's full image</strong> from the <a href="https://github.com/ma-r-s/crossplay/releases">releases page</a>: <code>crossplay-&lt;version&gt;-x4pro-full.bin</code>, <code>crossplay-&lt;version&gt;-sticky-full.bin</code> or <code>crossplay-&lt;version&gt;-papermono-full.bin</code>. Each is the whole firmware, bootloader and partition table included, so you do not need to have installed CrossPoint first. The firmware refuses an image built for the other board, so the worst a mixed-up download costs is a retry.</li>
+          <li><strong>Download your device's full image</strong> from the <a href="https://github.com/ma-r-s/crossplay/releases">releases page</a>: <code>crossplay-&lt;version&gt;-x4pro-full.bin</code>, <code>crossplay-&lt;version&gt;-sticky-full.bin</code>, <code>crossplay-&lt;version&gt;-papermono-full.bin</code> or <code>crossplay-&lt;version&gt;-eego_a4-full.bin</code>. Each is the whole firmware, bootloader and partition table included, so you do not need to have installed CrossPoint first. The firmware refuses an image built for the other board, so the worst a mixed-up download costs is a retry.</li>
           <li><strong>Flash it over USB.</strong> You need <a href="https://github.com/espressif/esptool">esptool</a>, which is one <code>pip install esptool</code> on Windows, macOS or Linux alike. With the device plugged in (shown for the X4 Pro; use your device’s filename):
             <br><code>esptool.py --chip esp32s3 --baud 921600 write_flash 0x0 crossplay-&lt;version&gt;-x4pro-full.bin</code>
           </li>
-          <li><strong>Updating an install you already have</strong> uses the app-only file instead -- <code>firmware.bin</code> for the X4 Pro, <code>firmware-sticky.bin</code> for the Sticky, <code>firmware-papermono.bin</code> for PaperMono / Lite -- over Wi-Fi or from the SD card. The <code>-full.bin</code> is for USB only: handing it to the updater writes a bootloader into a slot meant for the application.</li>
+          <li><strong>Updating an install you already have</strong> uses the app-only file instead -- <code>firmware.bin</code> for the X4 Pro, <code>firmware-sticky.bin</code> for the Sticky, <code>firmware-papermono.bin</code> for PaperMono / Lite, <code>firmware-eego_a4.bin</code> for the EEGO A4 -- over Wi-Fi or from the SD card. The <code>-full.bin</code> is for USB only: handing it to the updater writes a bootloader into a slot meant for the application.</li>
           <li><strong>BOOX Picco</strong> (experimental, untested by us): it keeps its maker's partitions and a recovery partition, so it has no <code>-full.bin</code> and the button above refuses it. It takes <code>firmware-picco.bin</code> in its one app slot, at <code>0xE0000</code> and nowhere else, with <a href="https://crosspointreader.com/">CrossPoint's web flasher</a> (BOOX Picco, Custom .bin) or esptool, and every update goes the same way. <a href="https://github.com/ma-r-s/crossplay/blob/xteink/docs/install.md#boox-picco">The steps, and a backup to take first.</a></li>
         </ol>
       </details>

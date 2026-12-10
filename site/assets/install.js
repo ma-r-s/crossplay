@@ -53,6 +53,12 @@
       name: "M5Stack PaperMono / Lite",
       restart: "If the screen does not change, double-click the power button to turn it off, then press it once to start.",
     },
+    eego_a4: {
+      name: "EEGO Reader A4 / A4 Lite",
+      // Unverified: nobody working on CrossPlay has one (docs/eego.md). The
+      // chip's reset drops the GPIO4 power latch, so it may come back off.
+      restart: "If the screen does not change, press the power button to start it.",
+    },
     sticky: {
       name: "Seeed reTerminal Sticky",
       // The battery keeps the chip in the flasher stub through a replug, and

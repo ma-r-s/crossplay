@@ -194,6 +194,22 @@ frontlight, night mode or the reader's touch controls.
 `CROSSPOINT_SIM_ENV=simulator_picco ./scripts_local/sim-shot.sh` runs the
 desktop simulator's Picco profile.
 
+### EEGO Reader A4 and A4 Lite (experimental)
+
+The **EEGO Reader A4** and **A4 Lite** are ESP32-S3 readers with a 552x768
+panel, the one CrossPlay board that is not 480x800, so the games lay out at
+their own size there. Each release carries `crossplay-<version>-eego_a4-full.bin`
+for a first install at `0x0` and `firmware-eego_a4.bin` for updates; the site's
+Install button offers it, marked experimental. **Back up the reader's own
+firmware first**, because nobody here can give you a copy:
+
+    esptool.py --chip esp32s3 --baud 921600 read_flash 0x0 0x1000000 eego-a4-stock.bin
+
+Nobody working on CrossPlay owns one, so no CrossPlay image has run on a real
+unit yet. [docs/eego.md](docs/eego.md) has what is known and what a first owner
+should check, and `CROSSPOINT_SIM_ENV=simulator_eego_a4 ./scripts_local/sim-shot.sh`
+runs the desktop simulator's EEGO profile.
+
 Every release is flashed to a real X4 Pro and a real Sticky before it ships.
 That is still a small field record, so if you install it, please
 [say what happened](https://github.com/ma-r-s/crossplay/issues), either way.

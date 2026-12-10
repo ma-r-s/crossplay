@@ -590,6 +590,26 @@ def main(env):
         marker="HalSystem::panicReasonRecorded",
     )
 
+    # lib/hal/HalSystem.h has getEegoUid(), which the About screen calls on an
+    # EEGO A4 build to show the unit's eFuse ID. The simulator's EEGO profile
+    # (simulator_eego_a4) has no eFuse to read, so it answers that there is none.
+    patch(
+        src / "HalSystem.h",
+        "bool panicReasonRecorded();",
+        "bool panicReasonRecorded();\nbool getEegoUid(uint32_t& uid);",
+        "HalSystem::getEegoUid (header)",
+        marker="getEegoUid",
+    )
+
+    patch(
+        src / "HalSystem.cpp",
+        "bool HalSystem::panicReasonRecorded() { return false; }",
+        "bool HalSystem::panicReasonRecorded() { return false; }\n"
+        "bool HalSystem::getEegoUid(uint32_t& uid) {\n  uid = 0;\n  return false;\n}",
+        "HalSystem::getEegoUid (impl)",
+        marker="HalSystem::getEegoUid",
+    )
+
     # The 2026-09-30 sync brought CrossPoint's SD plugin system, whose web-server
     # code the simulator package (20e73803, the same day) does not compile yet.
     # Three gaps, each stubbed to the honest host answer rather than a pretend
