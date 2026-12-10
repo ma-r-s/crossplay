@@ -51,6 +51,10 @@ enum : fui::ActionId {
   ActionAccount = 328,
   ActionDisconnect = 329,
   ActionDisconnectCancel = 330,
+  ActionArchiveRow = 331,
+  ActionCloseReader = 332,
+  ActionArchiveNext = 333,
+  ActionToggleSort = 334,
 };
 
 // --- The queue -----------------------------------------------------------
@@ -75,6 +79,13 @@ struct QueueModel {
   // the right end of the footer, opening the disconnect confirm. Left null on
   // an unpaired reader, whose footer is exactly what it always was.
   const freeink::Icon* accountIcon = nullptr;
+  // When non-null, a compact right-hand column of archive buttons is drawn
+  // beside each visible queue row (emitting ActionArchiveRow with the row
+  // index), leaving the rest of the row for opening the article.
+  const freeink::Icon* archiveIcon = nullptr;
+  // When non-null (and not showing PUT BACK), an outlined sort toggle button
+  // ("NEW" / "OLD") sits beside SYNC on the footer bar and emits ActionToggleSort.
+  const char* sortLabel = nullptr;
 };
 
 void buildQueue(toybox::Screen& screen, const QueueModel& model);
@@ -87,8 +98,8 @@ int16_t queueRowHeight(const fui::DrawTarget& target, const fui::ThemeTokens& to
 
 // The width a title is actually drawn into, so the Activity can fit it to the
 // same space the component will give it rather than to a second guess at it.
-int16_t queueTitleWidth(const fui::DrawTarget& target, const fui::DeviceContext& device,
-                        const fui::ThemeTokens& tokens);
+int16_t queueTitleWidth(const fui::DrawTarget& target, const fui::DeviceContext& device, const fui::ThemeTokens& tokens,
+                        bool hasArchiveColumn = false);
 
 // --- The reader ----------------------------------------------------------
 
@@ -111,6 +122,9 @@ struct ReaderModel {
   const char* pageLabel = "";  // "3 / 12", built by the Activity
   bool canPagePrev = false;
   bool canPageNext = false;
+  bool hasNextArticle = false;
+  bool showOverlay = false;
+  int16_t margin = toybox::kMargin;
 };
 
 // The body is passed rather than kept, and by reference, so a caller cannot
@@ -126,17 +140,23 @@ struct ReaderModel {
 // nothing on screen to say so. Take this value; do not keep the earlier one.
 uint32_t buildReader(toybox::Screen& screen, const ReaderModel& model, ReaderBody& body);
 
+// Draws just the reader's chrome (slim status strip, last-page ARCHIVE pill,
+// or center-tap overlay) without re-wrapping or drawing the body text. Used
+// when the Activity renders the body from its own cached line index.
+void buildReaderChrome(toybox::Screen& screen, const ReaderModel& model);
+
 // The article's length in lines, wrapped to the width the reader will really
 // draw it at. The Activity needs it before it can say which page it is on and
 // what reading position to send back to Instapaper. Same object, same rect and
 // same style as the drawing, so the two cannot disagree about where a line
 // ends -- which is the whole reason readerBody() is exported.
-uint32_t readerLineCount(const fui::DrawTarget& target, const fui::DeviceContext& device, ReaderBody& body);
+uint32_t readerLineCount(const fui::DrawTarget& target, const fui::DeviceContext& device, ReaderBody& body,
+                         int16_t margin = toybox::kMargin);
 
 // Where the reader's text goes. Exported for the same reason as queueBand():
 // the Activity pages by counting the lines that fit in this exact rect, and a
 // second copy of the geometry is how a page turn starts skipping a line.
-fui::Rect readerBody(const fui::DeviceContext& device);
+fui::Rect readerBody(const fui::DeviceContext& device, int16_t margin = toybox::kMargin);
 
 // --- Notices: loading, failure, an empty queue, an unreadable article -----
 

@@ -559,6 +559,22 @@ void testAFinishedArticleReopensAtItsEnd() {
   CHECK(instapaper::topLineFor(1.0f, 17, 10) == 0);
 }
 
+// Serializing progress to 4 decimal places in index.tsv and reopening must land
+// back on the exact same topLine rather than truncating one line earlier.
+void testProgressRoundTripThroughIndexDoesNotDriftBackOneLine() {
+  for (const uint32_t total : {36u, 85u, 135u, 240u, 513u}) {
+    const uint16_t vis = 14;
+    for (uint32_t top = 0; top + vis < total; top += vis) {
+      instapaper::Article a = make(900, "Round trip");
+      a.progress = instapaper::progressFor(top, vis, total);
+      std::vector<instapaper::Article> parsed;
+      CHECK(instapaper::parseIndex(instapaper::serializeIndex({a}), parsed));
+      CHECK(parsed.size() == 1);
+      CHECK(instapaper::topLineFor(parsed[0].progress, vis, total) == top);
+    }
+  }
+}
+
 }  // namespace
 
 int main() {
@@ -589,6 +605,7 @@ int main() {
   testPagingWalksToTheEndAndStops();
   testProgressCountsTheEndAsFinished();
   testAFinishedArticleReopensAtItsEnd();
+  testProgressRoundTripThroughIndexDoesNotDriftBackOneLine();
   std::printf("%d checks, %d failed\n", checksRun, checksFailed);
   return checksFailed == 0 ? 0 : 1;
 }

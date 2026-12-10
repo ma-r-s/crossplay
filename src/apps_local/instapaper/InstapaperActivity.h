@@ -87,7 +87,20 @@ class InstapaperActivity final : public Activity {
 
   void openArticle(int64_t id);
   void closeArticle();
+  void saveProgress(bool writeToCard);
+  void flushProgressToCard();
+  void ensureLineCache(const freeink::ui::DrawTarget& target, int fontId, int16_t width,
+                       const freeink::ui::TextStyle& style);
+  void drawCachedPage(freeink::ui::DrawTarget& target, const freeink::ui::Rect& rect,
+                      const freeink::ui::TextStyle& style, int16_t lineHeight) const;
+  void displayReaderPage(freeink::ui::DrawTarget& target, const freeink::ui::Rect& bodyRect,
+                         const freeink::ui::TextStyle& bodyStyle, int16_t lineHeight);
+  void applyReaderOrientation();
+  void restorePortraitOrientation();
+  int64_t nextUnreadArticleId(int64_t currentId) const;
   void archiveCurrent();
+  void archiveAndNext();
+  void archiveById(int64_t id);
   void undoArchive();
   void turnPage(int delta);
   void showNotice(const char* headline, std::string message, bool unreadable = false);
@@ -138,15 +151,25 @@ class InstapaperActivity final : public Activity {
   // Reading.
   int64_t openId_ = 0;
   std::string document_;
-  // The article wrapped to the reader's width, kept between paints. It holds
-  // no copy of the document and re-wraps itself whenever the panel, the cut or
-  // the text stops matching what it wrapped; see ToyboxWrappedText.h for why
-  // that is probed rather than announced.
-  toybox::WrappedText wrap_;
   std::string readerTitle_;
   uint32_t topLine_ = 0;
   uint32_t lineCount_ = 0;
   uint16_t visibleLines_ = 0;
+  struct LineSpan {
+    uint32_t start = 0;
+    uint16_t len = 0;
+  };
+  std::vector<LineSpan> cachedLines_;
+  int64_t cachedDocId_ = 0;
+  int cachedFontId_ = 0;
+  int16_t cachedBodyWidth_ = 0;
+
+  bool needsInitialPlacement_ = false;
+  bool readerOverlayOpen_ = false;
+  bool hasNextArticle_ = false;
+  bool progressDirtyOnCard_ = false;
+  unsigned long progressSaveAtMs_ = 0;
+  int pagesUntilFullRefresh_ = 0;
   // "%lu / %lu", sized from that format rather than from the page counts a
   // reasonable article produces.
   static constexpr int kPageLabelCap = 2 * toybox::kULongChars + toybox::literalChars(" / ") + 1;
@@ -172,7 +195,9 @@ class InstapaperActivity final : public Activity {
   bool rowsFitted_ = false;
   int topIndex_ = 0;
   int visibleRows_ = 0;
-  char lastSyncLabel_[24] = "";
+  static constexpr int kHeaderMetaCap =
+      toybox::kIntChars + toybox::literalChars(" | ") + 2 * toybox::kIntChars + toybox::literalChars(":") + 1;
+  char lastSyncLabel_[kHeaderMetaCap] = "";
 
   Phase phase_ = Phase::Queue;
   Step step_ = Step::None;

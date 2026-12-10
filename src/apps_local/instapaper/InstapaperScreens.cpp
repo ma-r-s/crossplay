@@ -17,6 +17,18 @@ namespace {
 constexpr int kBodyTop = toybox::kBodyTop;
 
 constexpr int kFooterHeight = toybox::kPillHeight;
+constexpr int16_t kQueueArchiveSide = 48;
+constexpr int16_t kQueueArchiveGap = toybox::kGutter;
+constexpr int16_t kQueueArchiveCol = kQueueArchiveSide + kQueueArchiveGap;
+constexpr int16_t kReaderStripHeight = 44;
+constexpr int16_t kReaderStripGap = 8;
+
+const char* fitButtonLabel(const fui::DrawTarget& target, const fui::TextStyle& style, const int16_t buttonWidth,
+                           const char* fullLabel, const char* shortLabel) {
+  constexpr int16_t kHorizontalPad = 16;
+  const int16_t fullW = target.measureText(style.font, fullLabel, style).width;
+  return fullW + kHorizontalPad <= buttonWidth ? fullLabel : shortLabel;
+}
 
 // Header band, rule, and the page margin.
 //
@@ -57,12 +69,14 @@ fui::TextStyle plain(const fui::FontId font, const fui::TextAlign align = fui::T
 fui::TextStyle rowSubtitleStyle(const fui::ThemeTokens& tokens) {
   fui::TextStyle subtitle = tokens.smallText;
   subtitle.font = toybox::kTileFont;
-  // FONT_SLOT_SMALL is 0, and textStyleUnset() reads a style whose font is 0
-  // and whose every other field is default as "the caller did not set this",
-  // so Screen::list() would put the theme's value back and the row would draw
-  // at full size. Naming the alignment the component applies anyway is what
-  // marks this style as owned.
+  // FONT_SLOT_SMALL is 0, and textStyleUnset() treats (font=0, align=Left,
+  // color=Black, maxLines=1, bold=false) as "caller did not set this" and
+  // replaces it with theme.smallText (which is bodyText at 40px!). Setting
+  // DarkGray marks this style as explicitly owned AND keeps subtitles visually
+  // secondary at 21px.
   subtitle.align = fui::TextAlign::Left;
+  subtitle.color = fui::Color::DarkGray;
+  subtitle.maxLines = 1;
   return subtitle;
 }
 
@@ -84,24 +98,25 @@ fui::Rect queueBand(const fui::DeviceContext& device) {
 }
 
 int16_t queueRowHeight(const fui::DrawTarget& target, const fui::ThemeTokens& tokens) {
-  // One line of title and one of subtitle, plus air. ONE line of title, not
-  // two, and that is forced rather than chosen: a row's title band is one line
-  // tall whenever a subtitle is set, so a wrapping label draws straight
-  // through the subtitle beneath it. The Activity fits the title to one line
-  // for the same reason.
-  return static_cast<int16_t>(target.lineHeight(tokens.bodyText.font) + target.lineHeight(toybox::kTileFont) +
-                              toybox::kGutter);
+  // One line of title and one of subtitle, plus air, floored to Toybox's
+  // standard row height so listVisibleRows() matches what Screen::list()
+  // actually lays out and never exceeds kMaxInteractions with row actions.
+  const int16_t natural = static_cast<int16_t>(target.lineHeight(tokens.bodyText.font) +
+                                               target.lineHeight(toybox::kTileFont) + toybox::kGutter);
+  return natural > toybox::kRowHeight ? natural : toybox::kRowHeight;
 }
 
-int16_t queueTitleWidth(const fui::DrawTarget& target, const fui::DeviceContext& device,
-                        const fui::ThemeTokens& tokens) {
+int16_t queueTitleWidth(const fui::DrawTarget& target, const fui::DeviceContext& device, const fui::ThemeTokens& tokens,
+                        const bool hasArchiveColumn) {
   // What the label actually gets: the row less its side padding on both edges,
   // less the widest value the row will ever show and the gap before it.
   // Derived from the numbers buildQueue hands the component, so a title is
   // measured against the space it is really drawn into.
   const fui::TextStyle value = rowValueStyle(tokens);
   const int16_t valueWidth = target.measureText(value.font, "100%", value).width;
-  return static_cast<int16_t>(queueBand(device).width - 2 * tokens.listSidePadding - valueWidth - toybox::kGutter);
+  const int16_t archiveReserve = hasArchiveColumn ? kQueueArchiveCol : 0;
+  return static_cast<int16_t>(queueBand(device).width - archiveReserve - 2 * tokens.listSidePadding - valueWidth -
+                              toybox::kGutter);
 }
 
 void buildQueue(toybox::Screen& screen, const QueueModel& model) {
@@ -170,6 +185,29 @@ void buildQueue(toybox::Screen& screen, const QueueModel& model) {
     sync.action = ActionSync;
     screen.button(sync, fui::makeRect(static_cast<int16_t>(toybox::kMargin + undoWidth + toybox::kGutter), footerY,
                                       static_cast<int16_t>(barWidth - undoWidth - toybox::kGutter), kFooterHeight));
+  } else if (model.sortLabel != nullptr && model.sortLabel[0] != '\0') {
+    // SYNC keeps its left edge (the primary-action home a thumb learns); the
+    // compact sort toggle ("NEW" / "OLD") sits immediately to its right, next
+    // to the account button.
+    const fui::TextStyle& buttonLabel = screen.theme().bodyText;
+    const int16_t sortMax = static_cast<int16_t>((barWidth - toybox::kGutter) / 3);
+    int16_t sortWidth = static_cast<int16_t>(
+        screen.target().measureText(buttonLabel.font, model.sortLabel, buttonLabel).width + toybox::kMargin * 2);
+    if (sortWidth < kFooterHeight) sortWidth = kFooterHeight;
+    if (sortWidth > sortMax) sortWidth = sortMax;
+    const int16_t syncWidth = static_cast<int16_t>(barWidth - sortWidth - toybox::kGutter);
+
+    fui::ButtonProps sync;
+    sync.label = "SYNC";
+    sync.action = ActionSync;
+    screen.button(sync, fui::makeRect(toybox::kMargin, footerY, syncWidth, kFooterHeight));
+
+    fui::ButtonProps sortBtn;
+    sortBtn.label = model.sortLabel;
+    sortBtn.action = ActionToggleSort;
+    sortBtn.styles = toybox::rowStyles();
+    screen.button(sortBtn, fui::makeRect(static_cast<int16_t>(toybox::kMargin + syncWidth + toybox::kGutter), footerY,
+                                         sortWidth, kFooterHeight));
   } else {
     fui::ButtonProps sync;
     sync.label = "SYNC";
@@ -210,13 +248,21 @@ void buildQueue(toybox::Screen& screen, const QueueModel& model) {
     return;
   }
 
+  const fui::Rect band = queueBand(device);
+  const int16_t rowH = queueRowHeight(screen.target(), screen.theme());
+  if (model.archiveIcon != nullptr) {
+    screen.insetContent(fui::Insets{0, kQueueArchiveCol, 0, 0});
+  }
+
   fui::ListProps list;
   list.items = model.items;
   list.count = static_cast<uint16_t>(model.count);
   list.topIndex = static_cast<uint16_t>(model.topIndex);
   list.selectedIndex = static_cast<int16_t>(model.selected);
   list.action = ActionOpenArticle;
-  list.rowHeight = queueRowHeight(screen.target(), screen.theme());
+  list.rowHeight = rowH;
+  list.rowGap = screen.theme().listRowGap;
+  list.sidePadding = screen.theme().listSidePadding;
   list.labelText = screen.theme().bodyText;
   list.labelText.maxLines = 1;
   list.subtitleText = rowSubtitleStyle(screen.theme());
@@ -225,114 +271,227 @@ void buildQueue(toybox::Screen& screen, const QueueModel& model) {
   // value. That balance is right for a settings row with a short value; here
   // the title is the content and the position is a footnote.
   list.balanceWrappedLabelWithValue = false;
-  screen.list(list, static_cast<int16_t>(queueBand(device).height), fui::LayoutAnchor::Top);
+  const fui::Rect listOrigin = screen.body();
+  screen.list(list, static_cast<int16_t>(band.height), fui::LayoutAnchor::Top);
+
+  if (model.archiveIcon != nullptr) {
+    const int16_t rowGap = list.rowGap;
+    const int16_t btnX = static_cast<int16_t>(band.x + band.width - kQueueArchiveSide);
+    const int16_t listWidth = static_cast<int16_t>(band.width - kQueueArchiveCol);
+    int16_t cursorY = listOrigin.y;
+    const int16_t limitY = static_cast<int16_t>(listOrigin.y + band.height);
+    for (int idx = model.topIndex; idx < model.count; ++idx) {
+      const fui::ListRowLayout layout =
+          fui::measureListRow(screen.target(), screen.frame().assets(), listWidth, list, model.items[idx]);
+      const int16_t itemH = layout.height;
+      if (cursorY + itemH > limitY) break;
+      fui::ButtonProps archive;
+      archive.icon = fui::bitmapFromIcon(*model.archiveIcon);
+      archive.iconSize = 24;
+      archive.action = ActionArchiveRow;
+      archive.value = static_cast<int16_t>(idx);
+      archive.styles = toybox::rowStyles();
+      screen.button(archive, fui::makeRect(btnX, cursorY, kQueueArchiveSide, itemH));
+      cursorY = static_cast<int16_t>(cursorY + itemH + rowGap);
+    }
+  }
 }
 
 // --- The reader ----------------------------------------------------------
 
-fui::Rect readerBody(const fui::DeviceContext& device) {
-  const int bottom = toybox::kMargin + kFooterHeight + toybox::kGutter;
-  return fui::makeRect(toybox::kMargin, kBodyTop, static_cast<int16_t>(device.width - 2 * toybox::kMargin),
-                       static_cast<int16_t>(device.height - bottom - kBodyTop));
+fui::Rect readerBody(const fui::DeviceContext& device, const int16_t margin) {
+  const int16_t left = static_cast<int16_t>(device.safeArea.left + margin);
+  const int16_t right = static_cast<int16_t>(device.safeArea.right + margin);
+  const int16_t top = static_cast<int16_t>(device.safeArea.top + margin);
+  const int16_t bottom = static_cast<int16_t>(device.safeArea.bottom + kReaderStripHeight + kReaderStripGap);
+  const int16_t width = static_cast<int16_t>(device.width - left - right);
+  const int16_t height = static_cast<int16_t>(device.height - bottom - top);
+  return fui::makeRect(left, top, width > 0 ? width : 0, height > 0 ? height : 0);
 }
 
-uint32_t readerLineCount(const fui::DrawTarget& target, const fui::DeviceContext& device, ReaderBody& body) {
+uint32_t readerLineCount(const fui::DrawTarget& target, const fui::DeviceContext& device, ReaderBody& body,
+                         const int16_t margin) {
   if (body.wrap == nullptr) return 0;
-  return body.wrap->lineCount(target, readerBody(device).width, body.text, body.style);
+  return body.wrap->lineCount(target, readerBody(device, margin).width, body.text, body.style);
+}
+
+void buildReaderChrome(toybox::Screen& screen, const ReaderModel& model) {
+  const fui::DeviceContext& device = screen.device();
+  const fui::Rect rect = readerBody(device, model.margin);
+
+  // Use the small slot for reader chrome so labels stay crisp regardless of
+  // how large the user's ebook reader font size is.
+  fui::TextStyle statusStyle = plain(fui::FONT_SLOT_SMALL, fui::TextAlign::Left, fui::Color::DarkGray, 1);
+  fui::TextStyle statusRight = plain(fui::FONT_SLOT_SMALL, fui::TextAlign::Right, fui::Color::DarkGray, 1);
+  fui::TextStyle buttonStyle = plain(fui::FONT_SLOT_SMALL, fui::TextAlign::Center, fui::Color::Black, 1);
+
+  const int16_t stripY = static_cast<int16_t>(device.height - device.safeArea.bottom - kReaderStripHeight);
+  const int16_t statusH = screen.target().lineHeight(fui::FONT_SLOT_SMALL);
+  const int16_t statusY = static_cast<int16_t>(stripY + (kReaderStripHeight - statusH) / 2);
+
+  const int16_t barX = static_cast<int16_t>(device.safeArea.left + toybox::kMargin);
+  const int16_t barW =
+      static_cast<int16_t>(device.width - device.safeArea.left - device.safeArea.right - toybox::kMargin * 2);
+
+  if (model.showOverlay) {
+    // Center-tap overlay: slim title bar at the top and Back/Archive bar at
+    // the bottom, painted over the page without moving pagination.
+    const int16_t topBarH = static_cast<int16_t>(statusH + toybox::kGutter * 2);
+    const int16_t topBarY = device.safeArea.top;
+    screen.target().fill(fui::makeRect(0, topBarY, device.width, topBarH), fui::Paint::solid(fui::Color::White));
+    screen.target().fill(
+        fui::makeRect(0, static_cast<int16_t>(topBarY + topBarH - toybox::kHairline), device.width, toybox::kHairline),
+        fui::Paint::solid(fui::Color::Black));
+    const int16_t pageW =
+        model.pageLabel != nullptr && model.pageLabel[0] != '\0'
+            ? static_cast<int16_t>(screen.target().measureText(statusRight.font, model.pageLabel, statusRight).width +
+                                   toybox::kGutter)
+            : 0;
+    const int16_t titleRoom = static_cast<int16_t>(barW - pageW);
+    if (titleRoom > 0 && model.title != nullptr && model.title[0] != '\0') {
+      fui::TextStyle titleStyle = plain(fui::FONT_SLOT_SMALL, fui::TextAlign::Left, fui::Color::Black, 1);
+      const std::string fitted = toybox::fitLines(screen.target(), model.title, titleRoom, 1, titleStyle);
+      screen.target().text(fui::makeRect(barX, static_cast<int16_t>(topBarY + toybox::kGutter), titleRoom, statusH),
+                           fitted.c_str(), titleStyle);
+    }
+    if (pageW > 0) {
+      screen.target().text(fui::makeRect(static_cast<int16_t>(barX + barW - pageW),
+                                         static_cast<int16_t>(topBarY + toybox::kGutter), pageW, statusH),
+                           model.pageLabel, statusRight);
+    }
+
+    const int16_t barH = static_cast<int16_t>(kFooterHeight + toybox::kGutter * 2);
+    const int16_t barY = static_cast<int16_t>(device.height - device.safeArea.bottom - barH);
+    screen.target().fill(fui::makeRect(0, barY, device.width, static_cast<int16_t>(device.height - barY)),
+                         fui::Paint::solid(fui::Color::White));
+    screen.target().fill(fui::makeRect(0, barY, device.width, toybox::kHairline), fui::Paint::solid(fui::Color::Black));
+
+    const int16_t btnY = static_cast<int16_t>(barY + toybox::kGutter);
+    const int16_t halfW = static_cast<int16_t>((barW - toybox::kGutter) / 2);
+    const int16_t rightW = static_cast<int16_t>(barW - halfW - toybox::kGutter);
+    const int16_t bottomPad = static_cast<int16_t>(toybox::kGutter + device.safeArea.bottom);
+    const int16_t rightPad = static_cast<int16_t>(device.width - (barX + barW));
+    const int16_t midLeftPad = static_cast<int16_t>(toybox::kGutter / 2);
+    const int16_t midRightPad = static_cast<int16_t>(toybox::kGutter - midLeftPad);
+
+    // Extend both hit rects to the outer edges of the bottom overlay bar (all
+    // the way to device.height and up to barY) so a thumb near the bezel in
+    // landscape never falls through the safe-area margin and dismisses the bar.
+    fui::ButtonProps back;
+    back.label = fitButtonLabel(screen.target(), buttonStyle, halfW, "BACK TO LIST", "LIST");
+    back.action = ActionCloseReader;
+    back.text = buttonStyle;
+    back.hitPadding = fui::Insets{toybox::kGutter, midLeftPad, bottomPad, barX};
+    screen.button(back, fui::makeRect(barX, btnY, halfW, kFooterHeight));
+
+    fui::ButtonProps archive;
+    archive.label = "ARCHIVE";
+    archive.action = ActionArchive;
+    archive.text = buttonStyle;
+    archive.styles = toybox::rowStyles();
+    archive.hitPadding = fui::Insets{toybox::kGutter, rightPad, bottomPad, midRightPad};
+    screen.button(archive,
+                  fui::makeRect(static_cast<int16_t>(barX + halfW + toybox::kGutter), btnY, rightW, kFooterHeight));
+    return;
+  }
+
+  if (!model.canPageNext) {
+    // Last page: render an end-of-article action bar strictly inside the
+    // reserved bottom strip (kReaderStripHeight below readerBody + gap) so it
+    // can never obscure the last line of text at any font size or orientation.
+    screen.target().fill(fui::makeRect(0, stripY, device.width, toybox::kHairline),
+                         fui::Paint::solid(fui::Color::Black));
+
+    const int16_t btnTopGap = 5;
+    const int16_t btnBottomGap = 3;
+    const int16_t btnY = static_cast<int16_t>(stripY + btnTopGap);
+    const int16_t btnH = static_cast<int16_t>(kReaderStripHeight - btnTopGap - btnBottomGap);
+    const int16_t topPad = static_cast<int16_t>(btnTopGap + kReaderStripGap / 2);
+    const int16_t bottomPad = static_cast<int16_t>(device.height - (btnY + btnH));
+    const int16_t rightPad = static_cast<int16_t>(device.width - (barX + barW));
+
+    if (model.hasNextArticle) {
+      const int16_t gap = device.width >= 600 ? toybox::kGutter : 8;
+      const int16_t gapLeft = static_cast<int16_t>(gap / 2);
+      const int16_t gapRight = static_cast<int16_t>(gap - gapLeft);
+      const int16_t thirdW = static_cast<int16_t>((barW - gap * 2) / 3);
+      const int16_t lastW = static_cast<int16_t>(barW - thirdW * 2 - gap * 2);
+
+      fui::ButtonProps back;
+      back.label = fitButtonLabel(screen.target(), buttonStyle, thirdW, "BACK TO LIST", "LIST");
+      back.action = ActionCloseReader;
+      back.text = buttonStyle;
+      back.styles = toybox::rowStyles();
+      back.hitPadding = fui::Insets{topPad, gapLeft, bottomPad, barX};
+      screen.button(back, fui::makeRect(barX, btnY, thirdW, btnH));
+
+      const int16_t midX = static_cast<int16_t>(barX + thirdW + gap);
+      fui::ButtonProps archive;
+      archive.label = "ARCHIVE";
+      archive.action = ActionArchive;
+      archive.text = buttonStyle;
+      archive.styles = toybox::rowStyles();
+      archive.hitPadding = fui::Insets{topPad, gapLeft, bottomPad, gapRight};
+      screen.button(archive, fui::makeRect(midX, btnY, thirdW, btnH));
+
+      const int16_t nextX = static_cast<int16_t>(midX + thirdW + gap);
+      fui::ButtonProps next;
+      next.label = fitButtonLabel(screen.target(), buttonStyle, lastW, "ARCHIVE & NEXT", "NEXT");
+      next.action = ActionArchiveNext;
+      next.text = buttonStyle;
+      next.hitPadding = fui::Insets{topPad, rightPad, bottomPad, gapRight};
+      screen.button(next, fui::makeRect(nextX, btnY, lastW, btnH));
+    } else {
+      const int16_t gap = toybox::kGutter;
+      const int16_t gapLeft = static_cast<int16_t>(gap / 2);
+      const int16_t gapRight = static_cast<int16_t>(gap - gapLeft);
+      const int16_t halfW = static_cast<int16_t>((barW - gap) / 2);
+      const int16_t rightW = static_cast<int16_t>(barW - halfW - gap);
+
+      fui::ButtonProps back;
+      back.label = fitButtonLabel(screen.target(), buttonStyle, halfW, "BACK TO LIST", "LIST");
+      back.action = ActionCloseReader;
+      back.text = buttonStyle;
+      back.styles = toybox::rowStyles();
+      back.hitPadding = fui::Insets{topPad, gapLeft, bottomPad, barX};
+      screen.button(back, fui::makeRect(barX, btnY, halfW, btnH));
+
+      fui::ButtonProps archive;
+      archive.label = "ARCHIVE";
+      archive.action = ActionArchive;
+      archive.text = buttonStyle;
+      archive.hitPadding = fui::Insets{topPad, rightPad, bottomPad, gapRight};
+      screen.button(archive, fui::makeRect(static_cast<int16_t>(barX + halfW + gap), btnY, rightW, btnH));
+    }
+    return;
+  }
+
+  // Normal reading page: slim single-line status strip (title left, page right)
+  // for maximum reading space and zero visual clutter.
+  const int16_t pageW =
+      model.pageLabel != nullptr && model.pageLabel[0] != '\0'
+          ? static_cast<int16_t>(screen.target().measureText(statusRight.font, model.pageLabel, statusRight).width +
+                                 toybox::kGutter)
+          : 0;
+  const int16_t titleRoom = static_cast<int16_t>(rect.width - pageW);
+  if (titleRoom > 0 && model.title != nullptr && model.title[0] != '\0') {
+    const std::string fitted = toybox::fitLines(screen.target(), model.title, titleRoom, 1, statusStyle);
+    screen.target().text(fui::makeRect(rect.x, statusY, titleRoom, statusH), fitted.c_str(), statusStyle);
+  }
+  if (pageW > 0) {
+    screen.target().text(fui::makeRect(static_cast<int16_t>(rect.x + rect.width - pageW), statusY, pageW, statusH),
+                         model.pageLabel, statusRight);
+  }
 }
 
 uint32_t buildReader(toybox::Screen& screen, const ReaderModel& model, ReaderBody& body) {
-  // The band carries the article's own title. Within this app chrome is Jersey
-  // and content is the reading face, and a title is content -- somebody's
-  // sentence, in its own case -- so the band borrows the reading cut in paper,
-  // the way a book's running header borrows the text's.
-  fui::TextStyle bandTitle = screen.theme().bodyText;
-  bandTitle.color = fui::Color::White;
-  bandTitle.maxLines = 1;
-  const fui::TextStyle& labelStyle = screen.theme().smallText;
-  const int16_t labelWidth =
-      model.pageLabel != nullptr && model.pageLabel[0] != '\0'
-          ? static_cast<int16_t>(screen.target().measureText(labelStyle.font, model.pageLabel, labelStyle).width +
-                                 toybox::kGutter)
-          : 0;
-  const int16_t room = static_cast<int16_t>(screen.device().width - 2 * toybox::kMargin - labelWidth);
-  const std::string headline = toybox::fitLines(screen.target(), model.title, room, 1, bandTitle);
-  chrome(screen, headline.c_str(), model.pageLabel, &bandTitle);
-
-  const fui::DeviceContext& device = screen.device();
-
-  // Three controls across the bottom: archive, then back a page and forward a
-  // page. Each button registers the rect it was drawn into, so a control
-  // cannot be live anywhere its pixels are not.
-  //
-  // The ORDER is the safety, and it used to be the opposite of this. ARCHIVE
-  // was the wide middle -- the one control here that changes anything outside
-  // this screen, sitting in the easiest place on the panel to hit, directly
-  // between the two things a reader taps on every page. A miss while paging
-  // took the article away.
-  //
-  // So the two page controls take the middle and the right, where a thumb
-  // rests and where a miss costs a page turn; ARCHIVE is pushed to the far
-  // left, held to the width its own word needs instead of the widest box on
-  // the bar, outlined rather than filled so it does not read as one of the
-  // pair, and separated from them by three gutters rather than one. Page
-  // FORWARD, the tap a reader makes most, ends up as far from it as the panel
-  // allows. What is left of a mis-tap after all that is undone from the
-  // queue, which is the half of this that does not depend on aim.
-  const int16_t footerY = static_cast<int16_t>(device.height - toybox::kMargin - kFooterHeight);
-  const int16_t usable = static_cast<int16_t>(device.width - 2 * toybox::kMargin);
-  const int16_t moat = static_cast<int16_t>(toybox::kGutter * 3);
-  // Measured, not chosen. Screen::button() draws an unstyled label in
-  // bodyText, which under this app's reading faces is a serif cut wide enough
-  // that "ARCHIVE" needs most of a third of the bar -- so a box picked as a
-  // fraction is a box that either wastes room or eats the word.
-  const fui::TextStyle& buttonLabel = screen.theme().bodyText;
-  // The cap is not a fraction of the bar; it is whatever leaves both page
-  // controls a box a thumb can still hit. Stating it that way means the
-  // constraint stays true if the reading cut changes under it, which a chosen
-  // fraction would not.
-  const int16_t arrowFloor = static_cast<int16_t>(fui::ButtonProps{}.minTouchSize);
-  const int16_t archiveCap = static_cast<int16_t>(usable - moat - toybox::kGutter - 2 * arrowFloor);
-  const int16_t archiveWanted = static_cast<int16_t>(
-      screen.target().measureText(buttonLabel.font, "ARCHIVE", buttonLabel).width + toybox::kMargin * 2);
-  const int16_t archiveWidth = archiveWanted > archiveCap ? archiveCap : archiveWanted;
-  const int16_t arrow = static_cast<int16_t>((usable - archiveWidth - moat - toybox::kGutter) / 2);
-
-  const auto footerButton = [&screen, footerY](const char* label, const fui::ActionId action, const int16_t x,
-                                               const int16_t width, const bool enabled,
-                                               const fui::StyleSet* styles = nullptr) {
-    fui::ButtonProps button;
-    button.label = label;
-    button.action = enabled ? action : fui::NO_ACTION;
-    if (styles != nullptr) button.styles = *styles;
-    // Dimmed rather than removed: a control that vanishes moves its
-    // neighbours, and on e-ink that costs a repaint of the whole bar.
-    if (!enabled) button.styles = toybox::disabledButtonStyles();
-    screen.button(button, fui::makeRect(x, footerY, width, kFooterHeight));
-  };
-
-  const int16_t left = toybox::kMargin;
-  const fui::StyleSet quiet = toybox::rowStyles();
-  footerButton("ARCHIVE", ActionArchive, left, archiveWidth, true, &quiet);
-  const int16_t prevX = static_cast<int16_t>(left + archiveWidth + moat);
-  footerButton("<", ActionPagePrev, prevX, arrow, model.canPagePrev);
-  footerButton(">", ActionPageNext, static_cast<int16_t>(prevX + arrow + toybox::kGutter), arrow, model.canPageNext);
-
-  // Drawn into readerBody() rather than into the Screen's running content
-  // rect, because the Activity counts the lines that fit in this exact rect to
-  // decide what a page turn does AND to compute the reading position it sends
-  // back to Instapaper. Two ways of arriving at the same rectangle is how a
-  // page turn starts eating a line.
-  //
-  // Through the wrap rather than fui::textArea(), which walks the article from
-  // byte zero to find the twenty lines it is about to draw -- so the cost of
-  // drawing page forty was the cost of wrapping pages one to forty as well,
-  // and it was paid again on the next turn. The wrap draws the same lines the
-  // same way; what it does not do is rediscover them.
   if (body.wrap == nullptr) return 0;
-  body.wrap->draw(screen.target(), readerBody(device), body.text, body.style, model.topLine);
-  // Asked AFTER the drawing, and cheap because the wrap has just answered it.
-  return body.wrap->lineCount(screen.target(), readerBody(device).width, body.text, body.style);
+  const fui::DeviceContext& device = screen.device();
+  const fui::Rect rect = readerBody(device, model.margin);
+  body.wrap->draw(screen.target(), rect, body.text, body.style, model.topLine);
+  const uint32_t totalLines = body.wrap->lineCount(screen.target(), rect.width, body.text, body.style);
+  buildReaderChrome(screen, model);
+  return totalLines;
 }
 
 // --- Notices -------------------------------------------------------------
