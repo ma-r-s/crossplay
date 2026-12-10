@@ -750,5 +750,31 @@ else
   echo "FAIL ship  the moved-trunk stop (line ${MOVED_AT:-none}) does not come before the merge (line ${MERGE_AT:-none}): after the squash it can only leave a merged pull request nothing can release"
 fi
 
+# The gate hands ship.sh four files per release board and calls the
+# directory a release only when every one arrived. The expected total was
+# once typed as 16; adding the EEGO A4 made the gate build 20, call them
+# "none (20 of 16)", and stop the board's first release after a green gate.
+# So: the hand-off list is the list the gate builds, the total is derived
+# from it, and ship.sh packages the same boards.
+GATE="$ROOT/scripts_local/check.sh"
+envs_of() { printf '%s\n' $1 | grep '^gh_release_' | sort | tr '\n' ' '; }
+HANDOFF="$(envs_of "$(sed -n 's/^ *_release_envs="\(.*\)"$/\1/p' "$GATE")")"
+BUILT="$(envs_of "$(grep 'CHECK_BUILD_RELEASE_ENVS:-' "$GATE" | sed -n 's/.*BUILD_ENVS="\(.*\)".*/\1/p')")"
+PACKED="$(envs_of "$(printf '%s\n' "$CODE" | sed -n 's/^for env_name in \(.*\); do$/\1/p')")"
+checks=$((checks + 1))
+if [ -n "$HANDOFF" ] && [ "$HANDOFF" = "$BUILT" ] && [ "$HANDOFF" = "$PACKED" ]; then
+  ok
+else
+  failed=$((failed + 1))
+  echo "FAIL ship  the gate builds [$BUILT], hands over [$HANDOFF] and ship.sh packages [$PACKED]: a board in one list and not another ships without its images or stops the release"
+fi
+checks=$((checks + 1))
+if grep -qE '"\$_kept" = "?[0-9]+"? ' "$GATE"; then
+  failed=$((failed + 1))
+  echo "FAIL ship  check.sh compares the images it kept against a typed number; derive it from the board list, or the next board added stops every release"
+else
+  ok
+fi
+
 echo "$checks checks, $failed failed"
 [ "$failed" -eq 0 ]

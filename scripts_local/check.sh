@@ -422,25 +422,31 @@ if [ "$_committed" = "1" ]; then
     rm -rf "$REPO/.pio/ship"
     mkdir -p "$_out"
     _kept=0
-    for _env in gh_release_x4pro gh_release_sticky gh_release_papermono gh_release_eego_a4 gh_release_picco; do
+    # The count below is derived from this list, never typed: a board added
+    # here and a 16 left standing made the gate's images "none" (20 of 16) and
+    # stopped the first EEGO release after a green gate.
+    _release_envs="gh_release_x4pro gh_release_sticky gh_release_papermono gh_release_eego_a4 gh_release_picco"
+    _per_env="firmware.bin firmware.elf partitions.bin bootloader.bin"
+    _want=$(( $(echo $_release_envs | wc -w) * $(echo $_per_env | wc -w) ))
+    for _env in $_release_envs; do
       if [ -d "$TRIAL/.pio/build/$_env" ]; then
         mkdir -p "$_out/$_env"
-        for _f in firmware.bin firmware.elf partitions.bin bootloader.bin; do
+        for _f in $_per_env; do
           cp "$TRIAL/.pio/build/$_env/$_f" "$_out/$_env/$_f" 2>/dev/null && _kept=$((_kept + 1))
         done
       fi
     done
     # Named against the COMMIT, so a consumer can prove the images it found
     # belong to the commit it means to publish rather than to whatever ran
-    # here last. Four files per release board, sixteen for the four, or the
+    # here last. Four files per release board, for every board, or the
     # directory is not a release. (The Picco ships only its firmware.bin and
     # .elf, but its bootloader and table are kept like any board's, so the
     # count is one rule and not two.)
-    if [ "$_kept" = 16 ]; then
+    if [ "$_kept" = "$_want" ]; then
       echo "CHECKSH-IMAGES: $_out"
     else
       rm -rf "$REPO/.pio/ship"
-      echo "CHECKSH-IMAGES: none ($_kept of 16 files; the device builds were skipped or an env is missing)"
+      echo "CHECKSH-IMAGES: none ($_kept of $_want files; the device builds were skipped or an env is missing)"
     fi
   fi
   exit $_committed_rc
