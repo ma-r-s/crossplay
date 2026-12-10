@@ -486,3 +486,6 @@ readingstats = chart-no-axes-column-increasing
 # app draws. `hourglass` is Forehead's, and `clock` reads as a clock app rather than a
 # countdown. Spliced into ToyboxIcons.h by hand per the warning at the top of this file.
 pomodoro = timer
+# TRAIN TRACKS: a curved length of track with its sleepers, which is the game's
+# own material. Spliced into ToyboxIcons.h by hand (see the warning at the top).
+traintracks = train-track

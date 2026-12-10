@@ -26,7 +26,7 @@ devices with an 800x480 panel, capacitive touch and two physical buttons
 (three on the Sticky; the design uses the two shared buttons), and
 [CrossPoint](https://crosspointreader.com/) already makes them good at reading.
 CrossPlay is firmware that keeps all of that and adds the other things a screen
-that holds still is good at: **25 games and 12 apps**,
+that holds still is good at: **26 games and 12 apps**,
 spaced-repetition flashcards, comics, a read-later queue, and two devices that
 play together with nothing to set up.
 
@@ -75,6 +75,7 @@ the import lands a real pack instead of failing on an unreachable host.
 | **Hex**          | Join your two edges before they join theirs. No captures, and no draws.      |
 | **Underhand**    | The 2017 cult card game: bribe, sacrifice, dodge the police, summon a god.   |
 | **Wordle**       | Six guesses for the day's word, with every past day in an archive.           |
+| **Train Tracks** | Connect the two stations with a single continuous set of train tracks that matches every edge count. |
 
 ### Apps
 
@@ -194,6 +195,22 @@ frontlight, night mode or the reader's touch controls.
 [docs/picco.md](docs/picco.md) has what is and is not known, and
 `CROSSPOINT_SIM_ENV=simulator_picco ./scripts_local/sim-shot.sh` runs the
 desktop simulator's Picco profile.
+
+### EEGO Reader A4 and A4 Lite (experimental)
+
+The **EEGO Reader A4** and **A4 Lite** are ESP32-S3 readers with a 552x768
+panel, the one CrossPlay board that is not 480x800, so the games lay out at
+their own size there. Each release carries `crossplay-<version>-eego_a4-full.bin`
+for a first install at `0x0` and `firmware-eego_a4.bin` for updates; the site's
+Install button offers it, marked experimental. **Back up the reader's own
+firmware first**, because nobody here can give you a copy:
+
+    esptool.py --chip esp32s3 --baud 921600 read_flash 0x0 0x1000000 eego-a4-stock.bin
+
+Nobody working on CrossPlay owns one, so no CrossPlay image has run on a real
+unit yet. [docs/eego.md](docs/eego.md) has what is known and what a first owner
+should check, and `CROSSPOINT_SIM_ENV=simulator_eego_a4 ./scripts_local/sim-shot.sh`
+runs the desktop simulator's EEGO profile.
 
 Every release is flashed to a real X4 Pro and a real Sticky before it ships.
 That is still a small field record, so if you install it, please

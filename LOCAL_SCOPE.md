@@ -10,7 +10,11 @@ panel, TMA525C touch, Up/Down side keys, a slide switch and a warm/cool
 frontlight, but it keeps the vendor's partition table with one app slot and a
 `safeboot` recovery partition. CrossPlay writes that one slot and nothing else,
 so the Picco takes no update over Wi-Fi or from the SD card (the compromise
-upstream made too); see [docs/picco.md](docs/picco.md). The
+upstream made too); see [docs/picco.md](docs/picco.md). The **EEGO Reader
+A4 / A4 Lite** is the same S3 class, experimental and untested here, and the
+one board whose panel is not 800x480: 552x768 in portrait, so the games derive
+their layout from `toybox::kPanelLong` / `kPanelShort` rather than from 800 and
+480; see [docs/eego.md](docs/eego.md). The
 design floor stays the X4 Pro -- two side keys plus touch; see
 [docs/buttons.md](docs/buttons.md).
 

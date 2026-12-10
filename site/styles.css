@@ -877,6 +877,135 @@ button:focus-visible {
   margin-top: clamp(2.5rem, 5vw, 3.5rem);
 }
 
+/* --- word of mouth --------------------------------------------------------
+ * Quotes in the serif, the voice of the lede, so they read as somebody else
+ * talking; the attribution in the mono micro-label every caption uses. Columns
+ * rather than a grid because the quotes run from one line to four, and a grid
+ * row is as tall as its longest quote: equal rows left holes under every short
+ * one. Each quote sits under a 3px rule, the band's own weight. */
+.said-lead {
+  margin: 0 0 1.6rem;
+}
+.said-lead blockquote {
+  margin: 0;
+}
+.said-lead figcaption {
+  margin-top: 0.4rem;
+}
+.said {
+  columns: 3 17rem;
+  column-gap: clamp(1.5rem, 3vw, 2.5rem);
+  margin-top: 3rem;
+}
+.said figure {
+  break-inside: avoid;
+  border-top: 3px solid var(--ink);
+  padding-top: 0.85rem;
+  margin: 0 0 2.2rem;
+}
+.said blockquote {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 1.32rem;
+  line-height: 1.36;
+}
+/* CrossPlay on real devices, owners' own photos and stills from reviews, each
+ * beside what that person wrote or said. The rule sits between photo and
+ * quote, so every quote in the section, with a picture or without, hangs from
+ * the same 3px line. One row at every width, three in view on a desktop, so
+ * more photos never make the page longer; assets/said.js moves it on one
+ * photo at a time and loops it. Without the script it is swiped by hand. */
+.said-photos {
+  --said-gap: clamp(1.5rem, 3vw, 2.5rem);
+  display: flex;
+  gap: var(--said-gap);
+  margin-top: 3rem;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.said-photos::-webkit-scrollbar {
+  display: none;
+}
+.said-photos figure {
+  flex: 0 0 calc((100% - 2 * var(--said-gap)) / 3);
+  scroll-snap-align: start;
+  margin: 0;
+}
+.said-photos img {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: var(--paper-2);
+}
+.said-photos blockquote {
+  margin: 1rem 0 0;
+  border-top: 3px solid var(--ink);
+  padding-top: 0.85rem;
+  font-family: var(--serif);
+  font-size: 1.32rem;
+  line-height: 1.36;
+}
+/* A hyphenated word in a quote that must not split across two lines. */
+.nobreak {
+  white-space: nowrap;
+}
+.said-hint {
+  display: none;
+  margin: 0.9rem 0 0;
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+/* On a phone both rows become the shelf's swipe track (same widths, same
+ * bleed, same reasoning; see .shelf above), so the section is about a screen
+ * and a half instead of three. The photo row also moves on by itself
+ * (assets/said.js); the quote row moves only when a thumb moves it. */
+@media (max-width: 700px) {
+  .said-photos,
+  .said {
+    display: flex;
+    gap: 0.9rem;
+    columns: auto;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    margin-inline: calc(var(--gutter) * -1);
+    padding-inline: 12vw;
+    scroll-padding-inline: 12vw;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  .said-photos::-webkit-scrollbar,
+  .said::-webkit-scrollbar {
+    display: none;
+  }
+  .said-photos figure,
+  .said figure {
+    flex: 0 0 76vw;
+    scroll-snap-align: center;
+    margin: 0;
+  }
+  .said {
+    margin-top: 2.2rem;
+  }
+  .said-hint {
+    display: block;
+  }
+  .said-seen {
+    margin-top: 1.8rem;
+  }
+}
+.said-seen {
+  margin: 0.4rem 0 0;
+  max-width: 62ch;
+  font-size: 0.85rem;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
 /* --- the device stage ----------------------------------------------------
  * One device, or two of them playing against each other. Asking for two takes
  * the hero's full width and drops the copy: at that point the page has stopped
