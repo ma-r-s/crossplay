@@ -21,6 +21,10 @@ Everything above the marker is written by hand.
 
 <!-- releases, newest first -->
 
+### 1.16.2
+
+- CrossPlay on the EEGO Reader A4 / A4 Lite (experimental)
+
 ### 1.16.1
 
 - Go between two devices: a small fix to the game the two devices share. Nothing changes in play
