@@ -24,6 +24,8 @@ bool readWholeFile(const char* path, std::string& out) {
   HalFile file;
   if (!Storage.openFileForRead(kTag, path, file)) return false;
   out.clear();
+  const size_t fileSize = file.size();
+  if (fileSize > 0) out.reserve(fileSize);
   char buffer[1024];
   int n = 0;
   while ((n = file.read(reinterpret_cast<uint8_t*>(buffer), sizeof(buffer))) > 0) {

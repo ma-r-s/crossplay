@@ -85,12 +85,11 @@ class InstapaperActivity final : public Activity {
   bool doDownload();
   void finishSync();
 
-  void openArticle(int64_t id);
+  void openArticle(int64_t id, bool persistResume = true);
   void closeArticle();
   void saveProgress(bool writeToCard);
   void flushProgressToCard();
-  void ensureLineCache(const freeink::ui::DrawTarget& target, int fontId, int16_t width,
-                       const freeink::ui::TextStyle& style);
+  void ensureLineCache(int fontId, int16_t width);
   void drawCachedPage(freeink::ui::DrawTarget& target, const freeink::ui::Rect& rect,
                       const freeink::ui::TextStyle& style, int16_t lineHeight) const;
   void displayReaderPage(freeink::ui::DrawTarget& target, const freeink::ui::Rect& bodyRect,
@@ -189,9 +188,11 @@ class InstapaperActivity final : public Activity {
   // copies. Rebuilt whenever the queue changes.
   std::vector<int64_t> rowIds_;
   std::vector<std::string> rowLabels_;
+  std::vector<uint8_t> rowLabelFitted_;
   std::vector<std::string> rowSubtitles_;
   std::vector<std::string> rowValues_;
   std::vector<freeink::ui::ListItem> rows_;
+  int16_t fittedTitleWidth_ = 0;
   bool rowsFitted_ = false;
   int topIndex_ = 0;
   int visibleRows_ = 0;

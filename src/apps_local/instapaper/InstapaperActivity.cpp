@@ -12,6 +12,7 @@
 #include <cstdio>
 #include <cstring>
 #include <ctime>
+#include <optional>
 
 #include "../../CrossPointSettings.h"
 #include "../../SilentRestart.h"
@@ -84,7 +85,7 @@ void InstapaperActivity::onEnter() {
     if (resumeArticle != nullptr && !resumeArticle->archivePending && resumeArticle->renderable &&
         library_.hasArticle(resumeId)) {
       LOG_INF("INSTA", "resuming article %lld", static_cast<long long>(resumeId));
-      openArticle(resumeId);
+      openArticle(resumeId, /*persistResume=*/false);
       return;
     }
     library_.saveResumeId(0);
@@ -749,7 +750,7 @@ void InstapaperActivity::finishSync() {
 
 // --- Reading -------------------------------------------------------------
 
-void InstapaperActivity::openArticle(const int64_t id) {
+void InstapaperActivity::openArticle(const int64_t id, const bool persistResume) {
   const instapaper::Article* article = library_.find(id);
   if (article == nullptr) return;
 
@@ -793,7 +794,7 @@ void InstapaperActivity::openArticle(const int64_t id) {
   readerOverlayOpen_ = false;
   hasNextArticle_ = nextUnreadArticleId(id) != 0;
   pagesUntilFullRefresh_ = 1;
-  library_.saveResumeId(id);
+  if (persistResume) library_.saveResumeId(id);
   requestUpdate();
 }
 
@@ -823,8 +824,7 @@ void InstapaperActivity::flushProgressToCard() {
   progressDirtyOnCard_ = false;
 }
 
-void InstapaperActivity::ensureLineCache(const fui::DrawTarget& target, const int fontId, const int16_t width,
-                                         const fui::TextStyle& style) {
+void InstapaperActivity::ensureLineCache(const int fontId, const int16_t width) {
   if (cachedDocId_ == openId_ && cachedFontId_ == fontId && cachedBodyWidth_ == width && !cachedLines_.empty()) {
     return;
   }
@@ -833,9 +833,167 @@ void InstapaperActivity::ensureLineCache(const fui::DrawTarget& target, const in
   cachedFontId_ = fontId;
   cachedBodyWidth_ = width;
   if (document_.empty() || width <= 0) return;
-  fui::textAreaWalk(target, width, document_.c_str(), style, [&](const uint32_t, const fui::TextAreaLine& ln) {
-    cachedLines_.push_back(LineSpan{ln.start, static_cast<uint16_t>(ln.len)});
-  });
+
+  // Populate SD-card font advance tables in a single pass before measuring so
+  // layout never faults individual glyphs through SdCardFont::onGlyphMiss.
+  // No-op for built-in and TTF fonts.
+  renderer.ensureSdCardFontReady(fontId, document_.c_str(), /*styleMask=*/0x01);
+
+  const char* const text = document_.c_str();
+  const uint32_t totalLen = static_cast<uint32_t>(document_.size());
+  cachedLines_.reserve(totalLen / 40 + 8);
+
+  constexpr uint32_t kMaxLineBytes = 220;
+  const int spaceW = std::max(1, renderer.getSpaceWidth(fontId, EpdFontFamily::REGULAR));
+  char buf[kMaxLineBytes + 4];
+  const auto measure = [&](const uint32_t start, const uint32_t len) -> int {
+    if (len == 0) return 0;
+    const uint32_t n = len < kMaxLineBytes ? len : kMaxLineBytes;
+    std::memcpy(buf, text + start, n);
+    buf[n] = '\0';
+    return renderer.getTextAdvanceX(fontId, buf, EpdFontFamily::REGULAR, 0, BidiUtils::BidiBaseDir::AUTO,
+                                    GfxRenderer::TextMeasureMode::Layout);
+  };
+
+  uint32_t pos = 0;
+  while (pos < totalLen) {
+    if (text[pos] == '\n') {
+      cachedLines_.push_back(LineSpan{pos, 0});
+      ++pos;
+      continue;
+    }
+
+    uint32_t paraEnd = pos;
+    while (paraEnd < totalLen && text[paraEnd] != '\n') ++paraEnd;
+    uint32_t contentEnd = paraEnd;
+    while (contentEnd > pos && text[contentEnd - 1] == '\r') --contentEnd;
+
+    if (contentEnd == pos) {
+      cachedLines_.push_back(LineSpan{pos, 0});
+      pos = paraEnd < totalLen ? paraEnd + 1 : totalLen;
+      continue;
+    }
+
+    uint32_t lineStart = pos;
+    uint32_t lineEnd = pos;
+    int lineW = 0;
+    uint32_t cursor = pos;
+
+    while (cursor < contentEnd) {
+      const uint32_t spaceStart = cursor;
+      while (cursor < contentEnd && text[cursor] == ' ') ++cursor;
+      const uint32_t spaceCount = cursor - spaceStart;
+      if (cursor >= contentEnd) {
+        if (lineEnd == lineStart) {
+          cachedLines_.push_back(LineSpan{lineStart, 0});
+          lineStart = lineEnd = cursor;
+        }
+        break;
+      }
+
+      const uint32_t wordStart = cursor;
+      while (cursor < contentEnd && text[cursor] != ' ') ++cursor;
+      const uint32_t wordEnd = cursor;
+      const uint32_t wordLen = wordEnd - wordStart;
+      const int spacesW = static_cast<int>(spaceCount) * spaceW;
+
+      bool needsSplit = false;
+      if (wordLen <= kMaxLineBytes) {
+        const int wordW = measure(wordStart, wordLen);
+        if (lineEnd > lineStart) {
+          if (lineW + spacesW + wordW <= width && (wordEnd - lineStart) <= kMaxLineBytes) {
+            lineW += spacesW + wordW;
+            lineEnd = wordEnd;
+            continue;
+          }
+          cachedLines_.push_back(LineSpan{lineStart, static_cast<uint16_t>(lineEnd - lineStart)});
+          lineStart = wordStart;
+          lineEnd = wordStart;
+          lineW = 0;
+          if (wordW <= width) {
+            lineEnd = wordEnd;
+            lineW = wordW;
+            continue;
+          }
+          needsSplit = true;
+        } else {
+          if (spacesW + wordW <= width && (wordEnd - lineStart) <= kMaxLineBytes) {
+            lineEnd = wordEnd;
+            lineW = spacesW + wordW;
+            continue;
+          }
+          if (wordW <= width) {
+            lineStart = wordStart;
+            lineEnd = wordEnd;
+            lineW = wordW;
+            continue;
+          }
+          lineStart = wordStart;
+          needsSplit = true;
+        }
+      } else {
+        if (lineEnd > lineStart) {
+          cachedLines_.push_back(LineSpan{lineStart, static_cast<uint16_t>(lineEnd - lineStart)});
+        }
+        lineStart = wordStart;
+        lineEnd = wordStart;
+        lineW = 0;
+        needsSplit = true;
+      }
+
+      if (needsSplit) {
+        // Binary search UTF-8 codepoint boundaries for tokens wider than a line
+        // (long URLs or unspaced scripts) in O(log len) width measurements.
+        uint32_t seg = wordStart;
+        while (seg < wordEnd) {
+          const uint32_t rem = wordEnd - seg;
+          if (rem <= kMaxLineBytes) {
+            const int remW = measure(seg, rem);
+            if (remW <= width) {
+              lineStart = seg;
+              lineEnd = wordEnd;
+              lineW = remW;
+              break;
+            }
+          }
+          const uint32_t cap = rem < kMaxLineBytes ? rem : kMaxLineBytes;
+          uint16_t cpEnds[kMaxLineBytes];
+          size_t cpCount = 0;
+          uint32_t off = 0;
+          while (off < cap && cpCount < kMaxLineBytes) {
+            uint32_t next = off + 1;
+            while (next < rem && (static_cast<uint8_t>(text[seg + next]) & 0xC0) == 0x80) ++next;
+            if (next > cap && cpCount > 0) break;
+            if (next > kMaxLineBytes) next = kMaxLineBytes;
+            cpEnds[cpCount++] = static_cast<uint16_t>(next);
+            off = next;
+          }
+          size_t bestIdx = 0;
+          size_t lo = 1;
+          size_t hi = cpCount;
+          while (lo < hi) {
+            const size_t mid = lo + (hi - lo) / 2;
+            if (measure(seg, cpEnds[mid]) <= width) {
+              bestIdx = mid;
+              lo = mid + 1;
+            } else {
+              hi = mid;
+            }
+          }
+          const uint32_t step = cpEnds[bestIdx];
+          cachedLines_.push_back(LineSpan{seg, static_cast<uint16_t>(step)});
+          seg += step;
+          lineStart = lineEnd = seg;
+          lineW = 0;
+        }
+      }
+    }
+
+    if (lineEnd > lineStart) {
+      cachedLines_.push_back(LineSpan{lineStart, static_cast<uint16_t>(lineEnd - lineStart)});
+    }
+    pos = paraEnd < totalLen ? paraEnd + 1 : totalLen;
+  }
 }
 
 void InstapaperActivity::drawCachedPage(fui::DrawTarget& target, const fui::Rect& rect, const fui::TextStyle& style,
@@ -1114,6 +1272,7 @@ void InstapaperActivity::render(RenderLock&&) {
   fui::Rect grayBodyRect{};
   fui::TextStyle grayBodyStyle{};
   int16_t grayLineHeight = 0;
+  std::optional<FontCacheManager::PrewarmScope> prewarmScope;
   const char* what = "Instapaper";
 
   switch (phase_) {
@@ -1184,7 +1343,7 @@ void InstapaperActivity::render(RenderLock&&) {
       const int16_t lineHeight = target.lineHeight(tokens.bodyText.font);
       visibleLines_ = fui::textAreaVisibleLines(body, lineHeight);
 
-      ensureLineCache(target, readerFont, body.width, tokens.bodyText);
+      ensureLineCache(readerFont, body.width);
       lineCount_ = static_cast<uint32_t>(cachedLines_.size());
 
       if (needsInitialPlacement_ && lineCount_ > 0) {
@@ -1207,10 +1366,13 @@ void InstapaperActivity::render(RenderLock&&) {
       model.showOverlay = readerOverlayOpen_;
       model.margin = margin;
 
+      // Keep the prewarm scope alive across both drawCachedPage() and
+      // displayReaderPage() (including grayscale strip passes) so ~PrewarmScope
+      // does not clear the decompressed glyph cache before drawing begins.
       if (auto* fcm = renderer.getFontCacheManager()) {
-        auto scope = fcm->createPrewarmScope();
+        prewarmScope.emplace(*fcm);
         drawCachedPage(target, body, tokens.bodyText, lineHeight);
-        scope.endScanAndPrewarm();
+        prewarmScope->endScanAndPrewarm();
       }
 
       drawCachedPage(target, body, tokens.bodyText, lineHeight);
@@ -1224,26 +1386,26 @@ void InstapaperActivity::render(RenderLock&&) {
 
     case Phase::Queue: {
       if (!rowsFitted_) {
-        // Fit each title to the width the component will actually give it,
-        // breaking between words and marking what was dropped. Done once per
-        // change rather than per paint: the answer only moves when the queue
-        // or the fonts do.
+        // Build queue metadata once per change; title fitting is deferred to
+        // the visible window below so opening a 100+ article queue does not
+        // measure off-screen rows before painting page 1.
         library_.load();
         std::vector<const instapaper::Article*> shown = instapaper::visible(library_.articles());
         if (bridge_.oldestFirst) std::reverse(shown.begin(), shown.end());
         rowIds_.clear();
         rowLabels_.clear();
+        rowLabelFitted_.clear();
         rowSubtitles_.clear();
         rowValues_.clear();
         rows_.clear();
+        rowIds_.reserve(shown.size());
+        rowLabels_.resize(shown.size());
+        rowLabelFitted_.assign(shown.size(), 0);
+        rowSubtitles_.reserve(shown.size());
+        rowValues_.reserve(shown.size());
 
-        fui::TextStyle titleStyle = tokens.bodyText;
-        titleStyle.maxLines = 1;
-        const int16_t titleWidth = instapaperui::queueTitleWidth(target, device, tokens, /*hasArchiveColumn=*/true);
         for (const instapaper::Article* article : shown) {
           rowIds_.push_back(article->id);
-          const char* title = article->title.empty() ? article->domain.c_str() : article->title.c_str();
-          rowLabels_.push_back(toybox::fitLines(target, title, titleWidth, 1, titleStyle));
           char subtitle[64];
           std::snprintf(subtitle, sizeof(subtitle), "%u min%s%s", static_cast<unsigned>(article->minutes),
                         article->domain.empty() ? "" : ", ", article->domain.c_str());
@@ -1269,6 +1431,7 @@ void InstapaperActivity::render(RenderLock&&) {
           row.actionValue = static_cast<int16_t>(i);
           rows_.push_back(row);
         }
+        fittedTitleWidth_ = 0;
 
         // The clock time and nothing else. "SYNCED 14:32" and "NEVER SYNCED"
         // both pushed INSTAPAPER off its own header band, and the renderer
@@ -1335,6 +1498,45 @@ void InstapaperActivity::render(RenderLock&&) {
         const int maxTop = static_cast<int>(rows_.size()) - visibleRows_;
         if (topIndex_ > maxTop) topIndex_ = maxTop < 0 ? 0 : maxTop;
         if (topIndex_ < 0) topIndex_ = 0;
+      }
+
+      // Fit only the rows visible on this page, caching each fitted title so
+      // revisiting a page never re-measures it.
+      if (!rows_.empty()) {
+        const int16_t titleWidth = instapaperui::queueTitleWidth(target, device, tokens, /*hasArchiveColumn=*/true);
+        if (fittedTitleWidth_ != titleWidth) {
+          std::fill(rowLabelFitted_.begin(), rowLabelFitted_.end(), 0);
+          fittedTitleWidth_ = titleWidth;
+        }
+        const size_t firstVis = topIndex_ > 0 ? static_cast<size_t>(topIndex_) : 0;
+        const size_t countVis = static_cast<size_t>(visibleRows_ > 0 ? visibleRows_ : 1);
+        const size_t lastVis = std::min(rows_.size(), firstVis + countVis);
+        bool anyUnfitted = false;
+        for (size_t i = firstVis; i < lastVis; ++i) {
+          if (!rowLabelFitted_[i]) {
+            anyUnfitted = true;
+            break;
+          }
+        }
+        if (anyUnfitted) {
+          library_.load();
+          fui::TextStyle titleStyle = tokens.bodyText;
+          titleStyle.maxLines = 1;
+          for (size_t i = firstVis; i < lastVis; ++i) {
+            if (rowLabelFitted_[i]) continue;
+            const instapaper::Article* article = library_.find(rowIds_[i]);
+            const char* title = (article != nullptr && !article->title.empty())
+                                    ? article->title.c_str()
+                                    : (article != nullptr ? article->domain.c_str() : "");
+            if (target.measureText(titleStyle.font, title, titleStyle).width <= titleWidth) {
+              rowLabels_[i] = title;
+            } else {
+              rowLabels_[i] = toybox::fitLines(target, title, titleWidth, 1, titleStyle);
+            }
+            rows_[i].label = rowLabels_[i].c_str();
+            rowLabelFitted_[i] = 1;
+          }
+        }
       }
 
       instapaperui::QueueModel model;
