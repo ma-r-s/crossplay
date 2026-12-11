@@ -375,8 +375,7 @@ void buildReaderChrome(toybox::Screen& screen, const ReaderModel& model) {
         fui::BatteryIndicatorProps batt;
         batt.percent = model.batteryPercent;
         batt.charging = model.batteryCharging;
-        batt.label =
-            (model.batteryLabel != nullptr && model.batteryLabel[0] != '\0') ? model.batteryLabel : nullptr;
+        batt.label = (model.batteryLabel != nullptr && model.batteryLabel[0] != '\0') ? model.batteryLabel : nullptr;
         batt.text = plain(fui::FONT_SLOT_SMALL, fui::TextAlign::Right, fui::Color::Black, 1);
         batt.color = fui::Color::Black;
         batt.glyphWidth = 22;

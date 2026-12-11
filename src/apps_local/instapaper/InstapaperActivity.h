@@ -171,8 +171,7 @@ class InstapaperActivity final : public Activity {
   unsigned long progressSaveAtMs_ = 0;
   int pagesUntilFullRefresh_ = 0;
   // "%lu / %lu  %d%%", sized from the longest format this buffer carries.
-  static constexpr int kPageLabelCap =
-      2 * toybox::kULongChars + toybox::kIntChars + toybox::literalChars(" /   %") + 1;
+  static constexpr int kPageLabelCap = 2 * toybox::kULongChars + toybox::kIntChars + toybox::literalChars(" /   %") + 1;
   char pageLabel_[kPageLabelCap] = "";
   static constexpr int kBatteryLabelCap = toybox::kUIntChars + toybox::literalChars("%") + 1;
   char batteryLabel_[kBatteryLabelCap] = "";
