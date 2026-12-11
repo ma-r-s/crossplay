@@ -1,6 +1,9 @@
 #include "InstapaperActivity.h"
 
 #include <FontCacheManager.h>
+#include <HalClock.h>
+#include <HalGPIO.h>
+#include <HalPowerManager.h>
 #include <HalStorage.h>
 #include <Logging.h>
 #include <Memory.h>
@@ -49,6 +52,44 @@ constexpr uint32_t kPollIntervalMs = 1500;
 // bound a reader actually experiences is time, so time is what is measured:
 // three quarters of a minute of no contact ends the sync.
 constexpr uint32_t kPollMissWindowMs = 45000;
+
+std::string formatArticleMeta(const instapaper::Article& article) {
+  std::string out;
+  if (!article.domain.empty()) {
+    out += article.domain;
+  }
+  if (article.savedAt > 0) {
+    static constexpr const char* kMonths[12] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                                                "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+    const time_t when = static_cast<time_t>(article.savedAt);
+    struct tm saved{};
+    localtime_r(&when, &saved);
+    if (saved.tm_mon >= 0 && saved.tm_mon < 12 && saved.tm_mday >= 1 && saved.tm_mday <= 31) {
+      if (!out.empty()) out += " | ";
+      out += kMonths[saved.tm_mon];
+      out += ' ';
+      out += std::to_string(saved.tm_mday);
+      const int64_t nowEpoch = static_cast<int64_t>(std::time(nullptr));
+      bool showYear = true;
+      if (clockfloor::trusted(nowEpoch)) {
+        const time_t nowTime = static_cast<time_t>(nowEpoch);
+        struct tm nowTm{};
+        localtime_r(&nowTime, &nowTm);
+        showYear = saved.tm_year != nowTm.tm_year;
+      }
+      if (showYear) {
+        out += ", ";
+        out += std::to_string(saved.tm_year + 1900);
+      }
+    }
+  }
+  if (article.minutes > 0) {
+    if (!out.empty()) out += " | ";
+    out += std::to_string(static_cast<unsigned>(article.minutes));
+    out += " min";
+  }
+  return out;
+}
 
 }  // namespace
 
@@ -781,6 +822,7 @@ void InstapaperActivity::openArticle(const int64_t id, const bool persistResume)
   undoArchiveId_ = 0;
   openId_ = id;
   readerTitle_ = article->title;
+  readerMeta_ = formatArticleMeta(*article);
   phase_ = Phase::Reading;
   // topLine_ is placed in render(), where the line count is finally known:
   // measuring needs a draw target. Marked with needsInitialPlacement_ so that
@@ -1130,6 +1172,8 @@ void InstapaperActivity::closeArticle() {
   cachedDocId_ = 0;
   document_.clear();
   document_.shrink_to_fit();
+  readerMeta_.clear();
+  readerMeta_.shrink_to_fit();
   if (auto* fcm = renderer.getFontCacheManager()) {
     fcm->releaseSdFontCaches();
   }
@@ -1352,14 +1396,39 @@ void InstapaperActivity::render(RenderLock&&) {
         needsInitialPlacement_ = false;
       }
 
+      const auto sb = SETTINGS.statusBarSpec();
       const instapaper::Pages pages = instapaper::pagesFor(topLine_, visibleLines_, lineCount_);
-      std::snprintf(pageLabel_, sizeof(pageLabel_), "%lu / %lu", static_cast<unsigned long>(pages.page),
-                    static_cast<unsigned long>(pages.count));
+      if (readerOverlayOpen_ && sb.showBookProgressPercent) {
+        const float pctFloat = instapaper::progressFor(topLine_, visibleLines_, lineCount_) * 100.0f;
+        const int pct = std::clamp(static_cast<int>(pctFloat + 0.5f), 0, 100);
+        std::snprintf(pageLabel_, sizeof(pageLabel_), "%lu / %lu  %d%%", static_cast<unsigned long>(pages.page),
+                      static_cast<unsigned long>(pages.count), pct);
+      } else {
+        std::snprintf(pageLabel_, sizeof(pageLabel_), "%lu / %lu", static_cast<unsigned long>(pages.page),
+                      static_cast<unsigned long>(pages.count));
+      }
 
       instapaperui::ReaderModel model;
       model.title = readerTitle_.c_str();
       model.topLine = topLine_;
       model.pageLabel = pageLabel_;
+      if (readerOverlayOpen_) {
+        model.metaLabel = readerMeta_.empty() ? nullptr : readerMeta_.c_str();
+        if (sb.showBattery) {
+          model.showBattery = true;
+          const uint16_t pct = powerManager.getBatteryPercentage();
+          model.batteryPercent = static_cast<uint8_t>(pct > 100 ? 100 : pct);
+          model.batteryCharging = gpio.isUsbConnected();
+          if (sb.showBatteryPercent) {
+            std::snprintf(batteryLabel_, sizeof(batteryLabel_), "%u%%", static_cast<unsigned>(model.batteryPercent));
+            model.batteryLabel = batteryLabel_;
+          }
+        }
+        if (sb.showsClock() && halClock.isAvailable() &&
+            halClock.formatTime(clockLabel_, sizeof(clockLabel_), sb.clock12h)) {
+          model.clockLabel = clockLabel_;
+        }
+      }
       model.canPagePrev = topLine_ > 0;
       model.canPageNext = visibleLines_ > 0 && topLine_ + visibleLines_ < lineCount_;
       model.hasNextArticle = hasNextArticle_;

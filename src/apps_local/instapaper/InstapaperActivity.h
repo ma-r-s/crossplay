@@ -151,6 +151,7 @@ class InstapaperActivity final : public Activity {
   int64_t openId_ = 0;
   std::string document_;
   std::string readerTitle_;
+  std::string readerMeta_;
   uint32_t topLine_ = 0;
   uint32_t lineCount_ = 0;
   uint16_t visibleLines_ = 0;
@@ -169,10 +170,13 @@ class InstapaperActivity final : public Activity {
   bool progressDirtyOnCard_ = false;
   unsigned long progressSaveAtMs_ = 0;
   int pagesUntilFullRefresh_ = 0;
-  // "%lu / %lu", sized from that format rather than from the page counts a
-  // reasonable article produces.
-  static constexpr int kPageLabelCap = 2 * toybox::kULongChars + toybox::literalChars(" / ") + 1;
+  // "%lu / %lu  %d%%", sized from the longest format this buffer carries.
+  static constexpr int kPageLabelCap =
+      2 * toybox::kULongChars + toybox::kIntChars + toybox::literalChars(" /   %") + 1;
   char pageLabel_[kPageLabelCap] = "";
+  static constexpr int kBatteryLabelCap = toybox::kUIntChars + toybox::literalChars("%") + 1;
+  char batteryLabel_[kBatteryLabelCap] = "";
+  char clockLabel_[16] = "";
 
   // The article ARCHIVE was last pressed on, while it can still be taken back:
   // until the next sync carries the intent up, until another article is

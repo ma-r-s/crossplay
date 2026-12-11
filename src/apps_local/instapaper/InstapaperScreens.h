@@ -120,6 +120,12 @@ struct ReaderModel {
   const char* title = "";
   uint32_t topLine = 0;
   const char* pageLabel = "";  // "3 / 12", built by the Activity
+  const char* metaLabel = nullptr;
+  const char* clockLabel = nullptr;
+  bool showBattery = false;
+  uint8_t batteryPercent = 0;
+  bool batteryCharging = false;
+  const char* batteryLabel = nullptr;
   bool canPagePrev = false;
   bool canPageNext = false;
   bool hasNextArticle = false;

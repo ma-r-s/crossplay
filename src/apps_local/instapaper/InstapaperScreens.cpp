@@ -334,14 +334,23 @@ void buildReaderChrome(toybox::Screen& screen, const ReaderModel& model) {
       static_cast<int16_t>(device.width - device.safeArea.left - device.safeArea.right - toybox::kMargin * 2);
 
   if (model.showOverlay) {
-    // Center-tap overlay: slim title bar at the top and Back/Archive bar at
-    // the bottom, painted over the page without moving pagination.
-    const int16_t topBarH = static_cast<int16_t>(statusH + toybox::kGutter * 2);
+    // Center-tap overlay: title + page/progress row, plus an optional second
+    // row with article source/saved date on the left and reader-configured
+    // clock/battery on the right. Bottom bar offers Back/Archive without
+    // moving pagination.
+    const bool hasMeta = model.metaLabel != nullptr && model.metaLabel[0] != '\0';
+    const bool hasClock = model.clockLabel != nullptr && model.clockLabel[0] != '\0';
+    const bool hasSecondRow = hasMeta || hasClock || model.showBattery;
+    const int16_t rowGap = 4;
+    const int16_t topBarH = hasSecondRow ? static_cast<int16_t>(statusH * 2 + rowGap + toybox::kGutter * 2)
+                                         : static_cast<int16_t>(statusH + toybox::kGutter * 2);
     const int16_t topBarY = device.safeArea.top;
     screen.target().fill(fui::makeRect(0, topBarY, device.width, topBarH), fui::Paint::solid(fui::Color::White));
     screen.target().fill(
         fui::makeRect(0, static_cast<int16_t>(topBarY + topBarH - toybox::kHairline), device.width, toybox::kHairline),
         fui::Paint::solid(fui::Color::Black));
+
+    const int16_t row1Y = static_cast<int16_t>(topBarY + toybox::kGutter);
     const int16_t pageW =
         model.pageLabel != nullptr && model.pageLabel[0] != '\0'
             ? static_cast<int16_t>(screen.target().measureText(statusRight.font, model.pageLabel, statusRight).width +
@@ -351,13 +360,55 @@ void buildReaderChrome(toybox::Screen& screen, const ReaderModel& model) {
     if (titleRoom > 0 && model.title != nullptr && model.title[0] != '\0') {
       fui::TextStyle titleStyle = plain(fui::FONT_SLOT_SMALL, fui::TextAlign::Left, fui::Color::Black, 1);
       const std::string fitted = toybox::fitLines(screen.target(), model.title, titleRoom, 1, titleStyle);
-      screen.target().text(fui::makeRect(barX, static_cast<int16_t>(topBarY + toybox::kGutter), titleRoom, statusH),
-                           fitted.c_str(), titleStyle);
+      screen.target().text(fui::makeRect(barX, row1Y, titleRoom, statusH), fitted.c_str(), titleStyle);
     }
     if (pageW > 0) {
-      screen.target().text(fui::makeRect(static_cast<int16_t>(barX + barW - pageW),
-                                         static_cast<int16_t>(topBarY + toybox::kGutter), pageW, statusH),
+      screen.target().text(fui::makeRect(static_cast<int16_t>(barX + barW - pageW), row1Y, pageW, statusH),
                            model.pageLabel, statusRight);
+    }
+
+    if (hasSecondRow) {
+      const int16_t row2Y = static_cast<int16_t>(row1Y + statusH + rowGap);
+      int16_t rightUsed = 0;
+
+      if (model.showBattery) {
+        fui::BatteryIndicatorProps batt;
+        batt.percent = model.batteryPercent;
+        batt.charging = model.batteryCharging;
+        batt.label =
+            (model.batteryLabel != nullptr && model.batteryLabel[0] != '\0') ? model.batteryLabel : nullptr;
+        batt.text = plain(fui::FONT_SLOT_SMALL, fui::TextAlign::Right, fui::Color::Black, 1);
+        batt.color = fui::Color::Black;
+        batt.glyphWidth = 22;
+        batt.glyphHeight = 11;
+        batt.gap = 4;
+        int16_t battW = static_cast<int16_t>(batt.glyphWidth + 2);
+        if (batt.label != nullptr) {
+          battW = static_cast<int16_t>(battW + batt.gap +
+                                       screen.target().measureText(batt.text.font, batt.label, batt.text).width);
+        }
+        fui::batteryIndicator(screen.frame(),
+                              fui::makeRect(static_cast<int16_t>(barX + barW - battW), row2Y, battW, statusH), batt);
+        rightUsed = battW;
+      }
+
+      if (hasClock) {
+        fui::TextStyle clockStyle = plain(fui::FONT_SLOT_SMALL, fui::TextAlign::Right, fui::Color::Black, 1);
+        const int16_t clockW = screen.target().measureText(clockStyle.font, model.clockLabel, clockStyle).width;
+        const int16_t gap = rightUsed > 0 ? 10 : 0;
+        const int16_t clockX = static_cast<int16_t>(barX + barW - rightUsed - gap - clockW);
+        screen.target().text(fui::makeRect(clockX, row2Y, clockW, statusH), model.clockLabel, clockStyle);
+        rightUsed = static_cast<int16_t>(rightUsed + gap + clockW);
+      }
+
+      if (hasMeta) {
+        const int16_t gap = rightUsed > 0 ? toybox::kGutter : 0;
+        const int16_t metaRoom = static_cast<int16_t>(barW - rightUsed - gap);
+        if (metaRoom > 0) {
+          const std::string fittedMeta = toybox::fitLines(screen.target(), model.metaLabel, metaRoom, 1, statusStyle);
+          screen.target().text(fui::makeRect(barX, row2Y, metaRoom, statusH), fittedMeta.c_str(), statusStyle);
+        }
+      }
     }
 
     const int16_t barH = static_cast<int16_t>(kFooterHeight + toybox::kGutter * 2);
