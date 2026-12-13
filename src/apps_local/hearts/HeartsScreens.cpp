@@ -27,8 +27,9 @@ namespace {
 namespace c = cards;
 using namespace hearts;
 
-constexpr int16_t kScreenW = 800;
-constexpr int16_t kScreenH = 480;
+// Hearts is landscape: the panel's long side across.
+constexpr int16_t kScreenW = toybox::kPanelLong;
+constexpr int16_t kScreenH = toybox::kPanelShort;
 
 constexpr int16_t kHandH = cardart::kCardH;
 constexpr int16_t kHandBottomMargin = 12;

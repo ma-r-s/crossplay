@@ -1,5 +1,6 @@
 #include "ConnectionsScreens.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <limits>
@@ -1179,8 +1180,26 @@ void buildMenu(toybox::Screen& screen, const MenuModel& model) {
   // the header. Both of the tester's complaints here were discoverability, and
   // this is the only arrangement that answers each with a label rather than
   // with an inference.
-  const int grid = 196;
-  const fui::Rect gridBox = fui::makeRect(body.x + (body.width - grid) / 2, body.y + 200, grid, grid);
+  //
+  // The menu below is taken from the body's foot, so on a panel shorter than
+  // the X4 Pro's (the EEGO A4's is 32 rows shorter) it rose into the caption.
+  // The block gives back up to 20px of the air above it first, and only then
+  // grid size, in whole cells. The X4 Pro has room to spare and draws exactly
+  // as before.
+  constexpr int kCaptionGap = 26;
+  constexpr int kCaptionH = 24;
+  constexpr int kMenuAir = 4;
+  const int menuTop = body.bottom() - 3 * (toybox::kRowHeight + 4);
+  int grid = 196;
+  int gridTop = body.y + 200;
+  int over = gridTop + grid + kCaptionGap + kCaptionH + kMenuAir - menuTop;
+  if (over > 0) {
+    const int rise = std::min(over, 20);
+    gridTop -= rise;
+    over -= rise;
+  }
+  if (over > 0) grid -= (over + 3) / 4 * 4;
+  const fui::Rect gridBox = fui::makeRect(body.x + (body.width - grid) / 2, gridTop, grid, grid);
   drawBrackets(screen, fui::makeRect(gridBox.x - 22, gridBox.y - 22, grid + 38, grid + 38), 34);
   drawRecentGrid(screen, gridBox, model);
 
@@ -1197,7 +1216,8 @@ void buildMenu(toybox::Screen& screen, const MenuModel& model) {
   fui::TextStyle caption;
   caption.font = toybox::kTileFont;
   caption.align = fui::TextAlign::Center;
-  screen.target().text(fui::makeRect(body.x, gridBox.bottom() + 26, body.width, 24), "LAST 16 DAYS", caption);
+  screen.target().text(fui::makeRect(body.x, gridBox.bottom() + kCaptionGap, body.width, kCaptionH), "LAST 16 DAYS",
+                       caption);
 
   fui::ListItem rows[3];
   for (auto& r : rows) r = fui::ListItem{};

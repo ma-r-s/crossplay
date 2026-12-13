@@ -65,7 +65,7 @@ done
 # reformatting the workflow does not turn a passing check into a failing one,
 # and reordering the arguments does not turn a failing one into a pass. One
 # merge-bin per board; each must place all three parts.
-for board in x4pro sticky papermono; do
+for board in x4pro sticky papermono eego_a4; do
   merge="$(tr '\n' ' ' < "$WF" | grep -o "merge-bin[^;]*gh_release_$board/firmware\.bin" || true)"
   if [ -z "$merge" ]; then
     bad "the release workflow never calls esptool merge-bin for $board"
@@ -103,7 +103,7 @@ elif grep -qE "dist/$legacy( |\"|$)" "$WF"; then
 else
   bad "the release does not publish '$legacy', so every fielded X4 Pro's Check for updates finds nothing"
 fi
-for board in STICKY PAPERMONO; do
+for board in STICKY PAPERMONO EEGO_A4; do
   board_name="$(grep -A1 "FREEINK_DEVICE_$board\$" "$TAGH" | grep -oE 'CROSSPOINT_BOARD_NAME "[^"]+"' | sed 's/.*"\(.*\)"/\1/')"
   if [ -z "$board_name" ]; then
     bad "cannot find the $board board name in FirmwareBoardTag.h"
@@ -242,7 +242,7 @@ for flag in CROSSPOINT_DEV_SERIAL_BRIDGE; do
     case "$section" in
       # Only development environments. A *_common section is inherited by its release env, and
       # any gh_release/slim env is something a tag actually builds.
-      env:x4pro|env:sticky|env:papermono|env:picco) ;;
+      env:x4pro|env:sticky|env:papermono|env:eego_a4|env:picco) ;;
       *) bad_home="${bad_home:+$bad_home }$section" ;;
     esac
   done
@@ -1117,9 +1117,9 @@ if [ ! -f "$API" ]; then
   bad "site/api/firmware.js is gone -- the Install button has nothing to download from"
 else
   ok
-  api_boards="$(grep -oE 'crossplay-\{tag\}-[a-z0-9]+-full\.bin' "$API" \
+  api_boards="$(grep -oE 'crossplay-\{tag\}-[a-z0-9_]+-full\.bin' "$API" \
                 | sed -E 's/^crossplay-\{tag\}-//; s/-full\.bin$//' | sort -u)"
-  wf_boards="$(grep -oE 'crossplay-\$[{]?TAG[}]?-[a-z0-9]+-full\.bin' "$WF" \
+  wf_boards="$(grep -oE 'crossplay-\$[{]?TAG[}]?-[a-z0-9_]+-full\.bin' "$WF" \
                | sed -E 's/^crossplay-\$[{]?TAG[}]?-//; s/-full\.bin$//' | sort -u)"
   if [ -z "$api_boards" ]; then
     bad "api/firmware.js names no -full.bin image, so the Install button can never download one"

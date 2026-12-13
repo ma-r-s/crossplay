@@ -21,6 +21,16 @@ Everything above the marker is written by hand.
 
 <!-- releases, newest first -->
 
+### 1.16.3
+
+- Sign: a new app in Apps. BUSY, MEETING, AWAY or your own words, full screen for your desk or door. Thanks, michikrug
+- Pomodoro: a new app in Apps. A focus timer for 15, 25 or 60 minutes or your own time, counting down inside a ring. Thanks, michikrug
+- Train Tracks: a new puzzle game in Games. Lay one railway between the two stations; the numbers say how many pieces of track each row and column holds. Thanks, bhaggs
+
+### 1.16.2
+
+- CrossPlay on the EEGO Reader A4 / A4 Lite (experimental)
+
 ### 1.16.1
 
 - Go between two devices: a small fix to the game the two devices share. Nothing changes in play

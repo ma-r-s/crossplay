@@ -99,7 +99,13 @@ class GateAndRelease(unittest.TestCase):
             r'CHECK_BUILD_RELEASE_ENVS:-\}" \] && BUILD_ENVS="[^"]*\bgh_release_picco\b',
         )
         self.assertRegex(gate, r"for _env in [^\n]*\bgh_release_picco\b")
-        self.assertIn('if [ "$_kept" = 16 ]', gate)
+        # The picco's four files count toward the total because the total is
+        # counted by the same loop that names the board; a typed total (it
+        # was 16) went stale the day a fifth board joined the list.
+        self.assertIn('if [ "$_kept" = "$_want" ]', gate)
+        self.assertRegex(
+            gate, r"for _env in [^\n]*\bgh_release_picco\b[^\n]*\n\s*_want=\$\(\(_want \+"
+        )
 
     def test_the_nightly_build_compiles_and_stack_checks_the_picco(self):
         ci = (ROOT / ".github/workflows/crossplay-ci.yml").read_text()

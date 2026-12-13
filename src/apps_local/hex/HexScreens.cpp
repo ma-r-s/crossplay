@@ -400,17 +400,33 @@ int borderStrips(const Layout& layout, BorderStrip out[kMaxBorderStrips]) {
 // it is: row 0's cell `c` has ink from `21c - strip` downward at the shipped
 // size, so a card 4h high clears everything left of column five.
 constexpr int16_t kCardColumns = 17;
+// The card the 480-wide panel's board gives (a = 12), and the narrowest one
+// both edge lines fit in whole. A board one step smaller (the EEGO A4's, which
+// is shorter) would cut TOP TO BOTTOM short, so its cards take the difference
+// back from the side margin, growing AWAY from the board: yours leftward,
+// theirs rightward. The notch only narrows toward the board, so this cannot
+// reach the staircase.
+constexpr int16_t kMinCardWidth = 12 * kCardColumns;
+
+int16_t cardGrowth(const Layout& layout) {
+  const int16_t want = static_cast<int16_t>(kMinCardWidth - layout.a * kCardColumns);
+  const int16_t room = static_cast<int16_t>(layout.left - toybox::kMargin);
+  return want <= 0 || room <= 0 ? 0 : (want < room ? want : room);
+}
 
 fui::Rect theirCardRect(const Layout& layout) {
-  const int16_t width = static_cast<int16_t>(layout.a * kCardColumns);
+  const int16_t grow = cardGrowth(layout);
+  const int16_t width = static_cast<int16_t>(layout.a * kCardColumns + grow);
   const int16_t height = static_cast<int16_t>(layout.h * 4);
-  return fui::makeRect(static_cast<int16_t>(layout.left + layout.a * 34 - width), layout.top, width, height);
+  return fui::makeRect(static_cast<int16_t>(layout.left + layout.a * 34 + grow - width), layout.top, width, height);
 }
 
 fui::Rect yourCardRect(const Layout& layout) {
-  const int16_t width = static_cast<int16_t>(layout.a * kCardColumns);
+  const int16_t grow = cardGrowth(layout);
+  const int16_t width = static_cast<int16_t>(layout.a * kCardColumns + grow);
   const int16_t height = static_cast<int16_t>(layout.h * 4);
-  return fui::makeRect(layout.left, static_cast<int16_t>(layout.top + layout.h * 32 - height), width, height);
+  return fui::makeRect(static_cast<int16_t>(layout.left - grow),
+                       static_cast<int16_t>(layout.top + layout.h * 32 - height), width, height);
 }
 
 // The result screen's two doors take the two cards' places: PLAY AGAIN where

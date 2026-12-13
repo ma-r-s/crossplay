@@ -10,6 +10,20 @@
 
 namespace toybox {
 
+// The panel's long and short side in the apps' pixels: 480x800 on every board
+// but the EEGO A4, whose UC8279C is 552x768. Compile-time because layouts derive
+// constexpr ladders from them and static_assert that the ladder fits, so a board
+// whose panel is shorter fails the build rather than drawing off the glass. The
+// renderer reports the same pair at run time; host-tests/eego holds them to
+// BoardConfig. A screen that can read the renderer should read the renderer.
+#if FREEINK_DEVICE_EEGO_A4
+constexpr int kPanelLong = 768;
+constexpr int kPanelShort = 552;
+#else
+constexpr int kPanelLong = 800;
+constexpr int kPanelShort = 480;
+#endif
+
 // Chrome. Chunkier than the reader's, because these are apps, not pages.
 constexpr int kHeaderHeight = 76;
 constexpr int kMargin = 16;

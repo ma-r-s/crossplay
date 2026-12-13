@@ -21,10 +21,24 @@ namespace {
 // anyway because a stone goes down in two taps and the first can be moved.
 // Twenty-three is the widest pitch nineteen allows: at 24 the pad shrinks to
 // eight pixels, under the stone's radius, and the edge row touches the frame.
-constexpr int16_t kBoardSide = 448;
+//
+// 448 on the 800px boards. The EEGO A4's panel is 32 rows shorter and the board
+// is what spends them, so the seat bands, the status line and PASS keep their
+// sizes and their air: 416 there.
+constexpr int16_t kBoardSide = static_cast<int16_t>(448 - (800 - toybox::kPanelLong));
 constexpr int16_t kFrame = toybox::kBoardFrame;
 
-constexpr int16_t pitchFor(const int size) { return size == go::kSmallSize ? 49 : (size == go::kLargeSize ? 33 : 23); }
+// The widest pitch whose padding outside the outermost line still clears the
+// stone's radius by six pixels. That one rule gives exactly the 49, 33 and 23
+// above at 448, and 45, 31 and 21 at the EEGO's 416.
+constexpr int16_t pitchFor(const int size) {
+  int16_t pitch = 64;
+  while (pitch > 4 && (kBoardSide - pitch * (size - 1)) / 2 < pitch / 2 - 2 + 6) --pitch;
+  return pitch;
+}
+static_assert(kBoardSide != 448 ||
+                  (pitchFor(go::kSmallSize) == 49 && pitchFor(go::kLargeSize) == 33 && pitchFor(go::kFullSize) == 23),
+              "the 800px boards keep the pitches Mario passed");
 constexpr int16_t gridSpan(const int size) { return static_cast<int16_t>(pitchFor(size) * (size - 1)); }
 // Room outside the outermost line, so an edge stone has air round it rather
 // than sitting against the frame. It has to exceed the stone RADIUS: at half a

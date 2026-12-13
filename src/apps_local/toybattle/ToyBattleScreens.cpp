@@ -31,7 +31,7 @@ constexpr int16_t kRackTile = 54;
 // square tile was cropping both.
 constexpr int16_t kRackTall = 70;
 constexpr int16_t kRackHeight = kRackTall + 8;
-constexpr int16_t kCapsuleTop = 800 - toybox::kMargin - toybox::kPillHeight;
+constexpr int16_t kCapsuleTop = toybox::kPanelLong - toybox::kMargin - toybox::kPillHeight;
 constexpr int16_t kRackTop = kCapsuleTop - toybox::kGutter - kRackHeight;
 // The counts live in the action bar, not in a band of their own: `DRAW 2` was
 // 372px wide for a label needing about 110, and that slack is free where a

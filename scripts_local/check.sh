@@ -211,11 +211,11 @@ if [ "${1:-}" = "--flash" ]; then
   shift
   FLASH_ENV="x4pro"
   case "${1:-}" in
-    x4pro|sticky|papermono|gh_release_x4pro|gh_release_sticky|gh_release_papermono) FLASH_ENV="$1"; shift ;;
+    x4pro|sticky|papermono|eego_a4|gh_release_x4pro|gh_release_sticky|gh_release_papermono|gh_release_eego_a4) FLASH_ENV="$1"; shift ;;
     --*|"") ;;
     # One app slot and the vendor's partitions: it cannot take a Wi-Fi flash.
     picco|gh_release_picco) die "--flash: the BOOX Picco has one app slot and cannot flash itself over Wi-Fi; it takes its app slot over USB (docs/install.md, BOOX Picco)" ;;
-    *) die "--flash: '$1' is not a device env (x4pro, sticky, papermono, gh_release_x4pro, gh_release_sticky, gh_release_papermono)" ;;
+    *) die "--flash: '$1' is not a device env (x4pro, sticky, papermono, eego_a4, gh_release_x4pro, gh_release_sticky, gh_release_papermono, gh_release_eego_a4)" ;;
   esac
   # Whatever follows goes to wifi-flash.sh as it is: --ip when discovery
   # cannot hear the unit, --pair on a fresh Developer Mode session.
@@ -422,25 +422,32 @@ if [ "$_committed" = "1" ]; then
     rm -rf "$REPO/.pio/ship"
     mkdir -p "$_out"
     _kept=0
-    for _env in gh_release_x4pro gh_release_sticky gh_release_papermono gh_release_picco; do
+    # The expected total is counted by this loop, never typed: a board added
+    # to the list with a 16 left standing made the gate's images "none" (20 of
+    # 16) and stopped the first EEGO release after a green gate. The list stays
+    # literal on the for line, where each board's suite looks for its name.
+    _per_env="firmware.bin firmware.elf partitions.bin bootloader.bin"
+    _want=0
+    for _env in gh_release_x4pro gh_release_sticky gh_release_papermono gh_release_eego_a4 gh_release_picco; do
+      _want=$((_want + $(echo $_per_env | wc -w)))
       if [ -d "$TRIAL/.pio/build/$_env" ]; then
         mkdir -p "$_out/$_env"
-        for _f in firmware.bin firmware.elf partitions.bin bootloader.bin; do
+        for _f in $_per_env; do
           cp "$TRIAL/.pio/build/$_env/$_f" "$_out/$_env/$_f" 2>/dev/null && _kept=$((_kept + 1))
         done
       fi
     done
     # Named against the COMMIT, so a consumer can prove the images it found
     # belong to the commit it means to publish rather than to whatever ran
-    # here last. Four files per release board, sixteen for the four, or the
+    # here last. Four files per release board, for every board, or the
     # directory is not a release. (The Picco ships only its firmware.bin and
     # .elf, but its bootloader and table are kept like any board's, so the
     # count is one rule and not two.)
-    if [ "$_kept" = 16 ]; then
+    if [ "$_kept" = "$_want" ]; then
       echo "CHECKSH-IMAGES: $_out"
     else
       rm -rf "$REPO/.pio/ship"
-      echo "CHECKSH-IMAGES: none ($_kept of 16 files; the device builds were skipped or an env is missing)"
+      echo "CHECKSH-IMAGES: none ($_kept of $_want files; the device builds were skipped or an env is missing)"
     fi
   fi
   exit $_committed_rc
@@ -1078,11 +1085,11 @@ if [ "${1:-}" != "--tests" ]; then
   # would mean committed x4pro builds never took the lock at all.
   FW_LOCK="${PLATFORMIO_BUILD_CACHE_DIR:-$WS/.pio-cache}/x4pro.lock"
 
-  BUILD_ENVS="simulator_x4_pro x4pro sticky papermono picco"
+  BUILD_ENVS="simulator_x4_pro x4pro sticky papermono eego_a4 picco"
   [ -n "${FLASH_MODE:-}" ] && BUILD_ENVS="${FLASH_ENV:-x4pro}"
   # --committed checks the release configurations that ship. A normal run
   # builds the development configurations, including their serial bridge.
-  [ -n "${CHECK_BUILD_RELEASE_ENVS:-}" ] && BUILD_ENVS="simulator_x4_pro gh_release_x4pro gh_release_sticky gh_release_papermono gh_release_picco"
+  [ -n "${CHECK_BUILD_RELEASE_ENVS:-}" ] && BUILD_ENVS="simulator_x4_pro gh_release_x4pro gh_release_sticky gh_release_papermono gh_release_eego_a4 gh_release_picco"
 
   # ---- do these builds need to run for THIS change at all? ----------------
   #

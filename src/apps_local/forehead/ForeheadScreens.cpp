@@ -852,7 +852,7 @@ constexpr int kPageCount = static_cast<int>(sizeof(kPages) / sizeof(kPages[0]));
 // as the ones they would meet.
 void drawMiniDevice(toybox::Screen& screen, const fui::Rect& box, const char* word, const bool labelled) {
   screen.target().stroke(box, fui::Paint::solid(fui::Color::Black), toybox::kFrame);
-  const int16_t band = static_cast<int16_t>((box.height - toybox::kFrame * 2) * kKeyBandHeight / 480);
+  const int16_t band = static_cast<int16_t>((box.height - toybox::kFrame * 2) * kKeyBandHeight / toybox::kPanelShort);
   const fui::Rect top =
       fui::makeRect(static_cast<int16_t>(box.x + toybox::kFrame), static_cast<int16_t>(box.y + toybox::kFrame),
                     static_cast<int16_t>(box.width - toybox::kFrame * 2), band);

@@ -94,9 +94,15 @@ BattleshipActivity::GridGeometry BattleshipActivity::fleetGrid() const {
 }
 
 BattleshipActivity::GridGeometry BattleshipActivity::placeGrid() const {
+  // The roster under this grid is five rows you tap to pick a ship up, so they
+  // are reserved before the grid is sized, as targetGrid() reserves its fleet.
+  // Sized by width alone, a panel shorter than the X4 Pro's (the EEGO A4's)
+  // kept the same grid and squeezed the rows to 15px.
+  constexpr int kMinRosterRow = 24;
+  const int rosterBand = kMinRosterRow * bship::kShipCount + toybox::kGutter;
   GridGeometry grid;
   const int byWidth = (bodySlot.width - 2 * toybox::kBoardFrame) / bship::kSize;
-  const int byHeight = (bodySlot.height - 2 * toybox::kBoardFrame) / bship::kSize;
+  const int byHeight = (bodySlot.height - rosterBand - 2 * toybox::kBoardFrame) / bship::kSize;
   grid.cell = std::clamp(std::min(byWidth, byHeight), 8, 44);
   grid.originX = bodySlot.x + (bodySlot.width - grid.cell * bship::kSize) / 2;
   grid.originY = bodySlot.y + toybox::kBoardFrame;
