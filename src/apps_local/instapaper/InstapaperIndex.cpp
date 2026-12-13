@@ -217,7 +217,10 @@ uint32_t topLineFor(const float progress, const uint32_t visibleLines, const uin
   if (!(progress > 0.0f) || lineCount == 0 || visibleLines == 0) return 0;
   const uint32_t ceiling = maxTopLine(visibleLines, lineCount);
   const float clamped = progress > 1.0f ? 1.0f : progress;
-  const uint32_t wanted = static_cast<uint32_t>(clamped * static_cast<float>(lineCount));
+  // Round to nearest line rather than truncating: progress is serialized at 4
+  // decimal places (%.4f), so values that round down by <0.00005 would
+  // otherwise multiply to (topLine - 0.01) and reopen one line early.
+  const uint32_t wanted = static_cast<uint32_t>(clamped * static_cast<float>(lineCount) + 0.5f);
   return wanted > ceiling ? ceiling : wanted;
 }
 
