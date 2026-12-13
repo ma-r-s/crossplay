@@ -226,20 +226,26 @@ char* str_sgf_coord(Point pt, char str[8], int size)
 //------------------------ Costly functions on Slist --------------------------
 char* slist_str_as_int(Slist l) {
     buf[0]=0;
+    size_t used = 0;
     for (int k=1, n=l[0] ; k<=n ; k++) {
         char s[32];
-        sprintf(s, " %d", l[k]);
-        strcat(buf, s);
+        int len = snprintf(s, sizeof(s), " %d", l[k]);
+        if (len <= 0 || used + (size_t)len >= BUFLEN) break;
+        memcpy(buf + used, s, (size_t)len + 1);
+        used += (size_t)len;
     }
     return buf;
 }
 
 char* slist_str_as_point(Slist l) {
     buf[0]=0;
+    size_t used = 0;
     for (int k=1, n=l[0] ; k<=n ; k++) {
-        char str[8], s[8];
-        sprintf(s, " %s", str_coord(l[k],str));
-        strcat(buf, s);
+        char str[8], s[12];
+        int len = snprintf(s, sizeof(s), " %s", str_coord(l[k],str));
+        if (len <= 0 || used + (size_t)len >= BUFLEN) break;
+        memcpy(buf + used, s, (size_t)len + 1);
+        used += (size_t)len;
     }
     return buf;
 }
@@ -488,7 +494,10 @@ int all_blocks_OK(Position *pos)
 
 //----------------------- Large board (7 point large border) ------------------
 // This large board is used for matching the large patterns
-
+// FORK CHANGE: compiled out unless MICHI_LARGE_PATTERNS is defined (see
+// patterns.c). Saves large_board (858 B) + large_coord (1684 B) of static DRAM
+// and skips the unused full-board copy on every expand().
+#ifdef MICHI_LARGE_PATTERNS
 char large_board[LARGE_BOARDSIZE];
 int  large_coord[BOARDSIZE]; // coord in the large board of any points of board
 
@@ -569,3 +578,7 @@ void print_large_board(FILE *f)
     }
     fprintf(f,"\n\n");
 }
+#else
+void init_large_board(void) {}
+void copy_to_large_board(Position *pos) { (void)pos; }
+#endif
