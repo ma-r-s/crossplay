@@ -1516,7 +1516,7 @@ void InstapaperActivity::render(RenderLock&&) {
           fui::ListItem row;
           row.label = rowLabels_[i].c_str();
           row.subtitle = rowSubtitles_[i].c_str();
-          row.value = rowValues_[i].c_str();
+          row.value = rowValues_[i].empty() ? nullptr : rowValues_[i].c_str();
           row.actionValue = static_cast<int16_t>(i);
           rows_.push_back(row);
         }
@@ -1593,6 +1593,8 @@ void InstapaperActivity::render(RenderLock&&) {
       // revisiting a page never re-measures it.
       if (!rows_.empty()) {
         const int16_t titleWidth = instapaperui::queueTitleWidth(target, device, tokens, /*hasArchiveColumn=*/true);
+        const int16_t bareTitleWidth =
+            instapaperui::queueTitleWidth(target, device, tokens, /*hasArchiveColumn=*/true, /*hasValue=*/false);
         if (fittedTitleWidth_ != titleWidth) {
           std::fill(rowLabelFitted_.begin(), rowLabelFitted_.end(), 0);
           fittedTitleWidth_ = titleWidth;
@@ -1617,10 +1619,11 @@ void InstapaperActivity::render(RenderLock&&) {
             const char* title = (article != nullptr && !article->title.empty())
                                     ? article->title.c_str()
                                     : (article != nullptr ? article->domain.c_str() : "");
-            if (target.measureText(titleStyle.font, title, titleStyle).width <= titleWidth) {
+            const int16_t room = rowValues_[i].empty() ? bareTitleWidth : titleWidth;
+            if (target.measureText(titleStyle.font, title, titleStyle).width <= room) {
               rowLabels_[i] = title;
             } else {
-              rowLabels_[i] = toybox::fitLines(target, title, titleWidth, 1, titleStyle);
+              rowLabels_[i] = toybox::fitLines(target, title, room, 1, titleStyle);
             }
             rows_[i].label = rowLabels_[i].c_str();
             rowLabelFitted_[i] = 1;

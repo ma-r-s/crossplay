@@ -11508,6 +11508,34 @@ void testTheQueueTitleWidthLeavesRoomForThePosition() {
   const int16_t titleWidth = instapaperui::queueTitleWidth(out.target, device(), toybox::themeTokens());
   CHECK(titleWidth > 0);
   CHECK(titleWidth < band.width);
+
+  // A title filled to each width has to reach the panel whole, with the value
+  // beside it and without one.
+  for (const bool hasValue : {true, false}) {
+    Rendered row;
+    const fui::ThemeTokens tokens = toybox::themeTokens();
+    const int16_t room = instapaperui::queueTitleWidth(row.target, device(), tokens, true, hasValue);
+    std::string title = "M";
+    while (row.target.measureText(tokens.bodyText.font, (title + "M").c_str(), tokens.bodyText).width <= room) {
+      title += "M";
+    }
+    fui::ListItem item;
+    item.label = title.c_str();
+    item.subtitle = "4 min, example.com";
+    item.value = hasValue ? "100%" : nullptr;
+    instapaperui::QueueModel model;
+    model.items = &item;
+    model.count = 1;
+    model.archiveIcon = &icon_tick_24;
+    buildInstaQueue(row, model);
+    bool whole = false;
+    for (const auto& run : row.target.texts) {
+      if (run.text == title) whole = run.width <= run.rect.width && room <= run.rect.width;
+    }
+    CHECK(whole);
+  }
+  CHECK(instapaperui::queueTitleWidth(out.target, device(), toybox::themeTokens(), true, false) >
+        instapaperui::queueTitleWidth(out.target, device(), toybox::themeTokens(), true, true));
 }
 
 void testTheReaderPagesAndArchives() {

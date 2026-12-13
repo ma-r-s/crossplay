@@ -107,16 +107,17 @@ int16_t queueRowHeight(const fui::DrawTarget& target, const fui::ThemeTokens& to
 }
 
 int16_t queueTitleWidth(const fui::DrawTarget& target, const fui::DeviceContext& device, const fui::ThemeTokens& tokens,
-                        const bool hasArchiveColumn) {
+                        const bool hasArchiveColumn, const bool hasValue) {
   // What the label actually gets: the row less its side padding on both edges,
-  // less the widest value the row will ever show and the gap before it.
+  // less the widest value a row can show and the gap before it. A row without a
+  // value gives that room to its title.
   // Derived from the numbers buildQueue hands the component, so a title is
   // measured against the space it is really drawn into.
   const fui::TextStyle value = rowValueStyle(tokens);
-  const int16_t valueWidth = target.measureText(value.font, "100%", value).width;
+  const int16_t valueReserve =
+      hasValue ? static_cast<int16_t>(target.measureText(value.font, "100%", value).width + toybox::kGutter) : 0;
   const int16_t archiveReserve = hasArchiveColumn ? kQueueArchiveCol : 0;
-  return static_cast<int16_t>(queueBand(device).width - archiveReserve - 2 * tokens.listSidePadding - valueWidth -
-                              toybox::kGutter);
+  return static_cast<int16_t>(queueBand(device).width - archiveReserve - 2 * tokens.listSidePadding - valueReserve);
 }
 
 void buildQueue(toybox::Screen& screen, const QueueModel& model) {
@@ -404,7 +405,13 @@ void buildReaderChrome(toybox::Screen& screen, const ReaderModel& model) {
         const int16_t gap = rightUsed > 0 ? toybox::kGutter : 0;
         const int16_t metaRoom = static_cast<int16_t>(barW - rightUsed - gap);
         if (metaRoom > 0) {
-          const std::string fittedMeta = toybox::fitLines(screen.target(), model.metaLabel, metaRoom, 1, statusStyle);
+          // The source alone, whole, rather than both parts cut short.
+          std::string meta = model.metaLabel;
+          if (screen.target().measureText(statusStyle.font, meta.c_str(), statusStyle).width > metaRoom) {
+            const size_t divider = meta.find(" | ");
+            if (divider != std::string::npos) meta.resize(divider);
+          }
+          const std::string fittedMeta = toybox::fitLines(screen.target(), meta.c_str(), metaRoom, 1, statusStyle);
           screen.target().text(fui::makeRect(barX, row2Y, metaRoom, statusH), fittedMeta.c_str(), statusStyle);
         }
       }

@@ -99,7 +99,7 @@ int16_t queueRowHeight(const fui::DrawTarget& target, const fui::ThemeTokens& to
 // The width a title is actually drawn into, so the Activity can fit it to the
 // same space the component will give it rather than to a second guess at it.
 int16_t queueTitleWidth(const fui::DrawTarget& target, const fui::DeviceContext& device, const fui::ThemeTokens& tokens,
-                        bool hasArchiveColumn = false);
+                        bool hasArchiveColumn = false, bool hasValue = true);
 
 // --- The reader ----------------------------------------------------------
 
