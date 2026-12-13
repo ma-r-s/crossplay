@@ -44,7 +44,9 @@
 // the routines that modify the board put_stone() and remove_stone()
 //
 Byte bit[8]={1,2,4,8,16,32,64,128};
-Byte pat3set[8192];     // Set of the pat3 patterns (defined in pat3src below)
+// FORK CHANGE: allocated on demand via michi_calloc (PSRAM on ESP32) so 8 KB
+// of internal DRAM is not pinned from boot when Go is closed.
+Byte *pat3set = NULL;   // Set of the pat3 patterns (defined in pat3src below)
 int  npat3;             // Number of patterns in pat3src
 
 // A set of 3x3 patterns is defined by an array of ASCII strings (of length 10) 
@@ -264,14 +266,29 @@ void make_pat3set(void)
         fprintf(stderr,"Error npat3 too big (%d)\n", npat3);
         exit(-1);
     }
-    memset(pat3set,0,8192);
+    if (pat3set == NULL) {
+        pat3set = (Byte*)michi_calloc(8192, sizeof(Byte));
+    } else {
+        memset(pat3set,0,8192);
+    }
     for(int p=0 ; strcmp(pat3src[p], "#########") != 0 ; p++) {
         pat = p;
         pat_enumerate(pat3src[p]);
     }
 }
 
+void free_pat3set(void)
+{
+    free(pat3set);
+    pat3set = NULL;
+}
+
 // =============================== Large patterns =============================
+// FORK CHANGE: patterns.prob and patterns.spat are not vendored (see README.md),
+// so large_patterns_loaded is always 0. Compiling the large-pattern tables out
+// unless MICHI_LARGE_PATTERNS is defined reclaims ~17.6 KB of dead internal
+// DRAM (zobrist_hashdata, color, pat_gridcular_seq1d, large_board, large_coord).
+#ifdef MICHI_LARGE_PATTERNS
 //
 // The sizes of the neighborhoods are large (up to 141 points). Therefore the
 // exact configuration of the colors in the neighborhoods cannot be used for
@@ -724,3 +741,29 @@ char* make_list_pat_matching(Point pt, int verbose)
     }
     return buf;
 }
+#else
+int large_patterns_loaded = 0;
+
+void init_large_patterns(const char *prob, const char *spat)
+{
+    (void)prob;
+    (void)spat;
+}
+
+void free_large_patterns(void) {}
+void log_hashtable_synthesis(void) {}
+void init_zobrist_hashdata(void) {}
+
+double large_pattern_probability(Point pt)
+{
+    (void)pt;
+    return 0.0;
+}
+
+char* make_list_pat_matching(Point pt, int verbose)
+{
+    (void)pt;
+    (void)verbose;
+    return "";
+}
+#endif

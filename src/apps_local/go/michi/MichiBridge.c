@@ -48,17 +48,11 @@ void michi_bridge_init(void)
     flog = NULL;
 
     make_pat3set();
+    if (allpoints == NULL) allpoints = michi_calloc(BOARDSIZE, sizeof(Point));
     // The ladder reader's Position stack, one slot per level the depth cap
     // allows and one spare. See the note in michi.c: upstream's static 500 is
     // about 8MB at N=19.
     michi_stack_alloc(MICHI_LADDER_MAX + 1);
-    // The LARGE pattern board, which upstream initialises inside
-    // init_large_patterns() -- the function that loads patterns.prob and
-    // patterns.spat from disk. Those two files are several megabytes and are
-    // not vendored, so large-pattern matching is off here. expand() still calls
-    // copy_to_large_board() unconditionally, and with the coordinate map left
-    // zeroed that copy writes every point to large_board[0] and trips its own
-    // assert. One line here is cheaper than a patch to somebody else's board.
     init_large_board();
     already_suggested = michi_calloc(1, sizeof(Mark));
     board_init();
@@ -154,7 +148,9 @@ int michi_bridge_genmove(int size, const uint8_t *board, int toMove, int komiHal
 {
     michi_bridge_init();
     // Idempotent, and here rather than only in init because michi_bridge_forget
-    // gives the stack back when the app closes.
+    // gives these buffers back when the app closes.
+    if (pat3set == NULL) make_pat3set();
+    if (allpoints == NULL) allpoints = michi_calloc(BOARDSIZE, sizeof(Point));
     michi_stack_alloc(MICHI_LADDER_MAX + 1);
     adopt(size, board, toMove, komiHalves, ko, lastMove, moveNumber);
 
@@ -252,7 +248,10 @@ void michi_bridge_forget(void)
     // Replaced rather than nulled: genmove's first act is to free this, and
     // free_tree dereferences its argument without checking it.
     gTree = new_tree_node();
-    // And the ladder stack, which is the larger of the two. Re-allocated on the
-    // next genmove.
+    // And the ladder stack, pat3set and allpoints. Re-allocated on the next
+    // genmove.
     michi_stack_free();
+    free_pat3set();
+    free(allpoints);
+    allpoints = NULL;
 }

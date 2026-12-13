@@ -7,7 +7,11 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#if defined(ARDUINO_ARCH_ESP32)
+#include <esp_heap_caps.h>
+#endif
 
 namespace wikipedia {
 
@@ -16,8 +20,24 @@ namespace {
 constexpr const char* kTag = "WIKI";
 // Compressed frames are read through this DRAM buffer in pieces: the SDMMC
 // driver degrades to single-sector commands when handed a PSRAM destination.
+// Allocated on demand rather than held in static .bss so closed Wikipedia
+// sessions do not pin 4 KB of internal DRAM.
 constexpr size_t kBounceBytes = 4096;
-uint8_t g_bounce[kBounceBytes];
+
+struct DramBounce {
+  uint8_t* data = nullptr;
+  DramBounce() {
+#if defined(ARDUINO_ARCH_ESP32)
+    data = static_cast<uint8_t*>(
+        heap_caps_malloc_prefer(kBounceBytes, 2, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT, MALLOC_CAP_8BIT));
+#else
+    data = static_cast<uint8_t*>(std::malloc(kBounceBytes));
+#endif
+  }
+  ~DramBounce() { std::free(data); }
+  DramBounce(const DramBounce&) = delete;
+  DramBounce& operator=(const DramBounce&) = delete;
+};
 
 bool readWhole(const char* path, std::vector<uint8_t>& out, const size_t maxBytes) {
   HalFile file;
@@ -27,12 +47,14 @@ bool readWhole(const char* path, std::vector<uint8_t>& out, const size_t maxByte
     LOG_ERR(kTag, "%s: %u bytes, refusing", path, static_cast<unsigned>(size));
     return false;
   }
+  DramBounce bounce;
+  if (!bounce.data) return false;
   out.resize(size);
   size_t done = 0;
   while (done < size) {
     const size_t want = std::min(kBounceBytes, size - done);
-    if (file.read(g_bounce, want) != static_cast<int>(want)) return false;
-    memcpy(out.data() + done, g_bounce, want);
+    if (file.read(bounce.data, want) != static_cast<int>(want)) return false;
+    memcpy(out.data() + done, bounce.data, want);
     done += want;
   }
   return true;
@@ -291,14 +313,19 @@ bool Pack::readBlock(const uint32_t block, std::vector<uint8_t>& raw, const char
     *error = "low memory";
     return false;
   }
+  DramBounce bounce;
+  if (!bounce.data) {
+    *error = "low memory";
+    return false;
+  }
   size_t done = 0;
   while (done < rec.csize) {
     const size_t want = std::min(kBounceBytes, static_cast<size_t>(rec.csize - done));
-    if (file.read(g_bounce, want) != static_cast<int>(want)) {
+    if (file.read(bounce.data, want) != static_cast<int>(want)) {
       *error = "shard read failed";
       return false;
     }
-    memcpy(compressed.data() + done, g_bounce, want);
+    memcpy(compressed.data() + done, bounce.data, want);
     done += want;
   }
   raw.resize(rec.usize);

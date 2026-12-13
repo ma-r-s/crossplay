@@ -8,9 +8,9 @@
 
 #include "michi.h"
 
-// Every point of the board. Filled once at startup by whoever owns the
-// Position; upstream it lives in ui.c beside the GTP loop.
-Point allpoints[BOARDSIZE];
+// Every point of the board. Allocated on init via michi_calloc (PSRAM on
+// ESP32) and freed in michi_bridge_forget() instead of pinning static DRAM.
+Point *allpoints = NULL;
 
 // A GoGui live-graphics hook, called from inside the search so a watching
 // human can see it think. There is no GoGui here, and a search that stopped to
