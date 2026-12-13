@@ -91,9 +91,10 @@ class InstapaperActivity final : public Activity {
   void flushProgressToCard();
   void ensureLineCache(int fontId, int16_t width);
   void drawCachedPage(freeink::ui::DrawTarget& target, const freeink::ui::Rect& rect,
-                      const freeink::ui::TextStyle& style, int16_t lineHeight) const;
+                      const freeink::ui::TextStyle& style, int16_t lineHeight, uint32_t firstLine) const;
   void displayReaderPage(freeink::ui::DrawTarget& target, const freeink::ui::Rect& bodyRect,
-                         const freeink::ui::TextStyle& bodyStyle, int16_t lineHeight);
+                         const freeink::ui::TextStyle& bodyStyle, int16_t lineHeight, uint32_t firstLine,
+                         bool overlayShown);
   void applyReaderOrientation();
   void restorePortraitOrientation();
   int64_t nextUnreadArticleId(int64_t currentId) const;
@@ -165,6 +166,8 @@ class InstapaperActivity final : public Activity {
   int16_t cachedBodyWidth_ = 0;
 
   bool needsInitialPlacement_ = false;
+  // Set by turnPage(), cleared per opening: see instapaper::positionWorthSaving().
+  bool pageTurned_ = false;
   bool readerOverlayOpen_ = false;
   bool hasNextArticle_ = false;
   bool progressDirtyOnCard_ = false;

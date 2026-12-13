@@ -11,11 +11,11 @@
 #include <WiFi.h>
 
 #include <algorithm>
-#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <ctime>
 #include <optional>
+#include <utility>
 
 #include "../../CrossPointSettings.h"
 #include "../../SilentRestart.h"
@@ -795,7 +795,8 @@ void InstapaperActivity::openArticle(const int64_t id, const bool persistResume)
   const instapaper::Article* article = library_.find(id);
   if (article == nullptr) return;
 
-  if (!library_.readArticle(id, document_) || document_.empty()) {
+  std::string text;
+  if (!library_.readArticle(id, text) || text.empty()) {
     showNotice("NOT ON THE CARD", "This one did not finish downloading. Sync again to fetch it.");
     return;
   }
@@ -814,9 +815,10 @@ void InstapaperActivity::openArticle(const int64_t id, const bool persistResume)
   // sent and an article downloaded before this existed reads correctly the next
   // time it is opened. After the two early returns above, not before: the
   // not-showable path already knows it will draw none of this.
-  document_ = utf8FoldTypography(document_);
+  text = utf8FoldTypography(text);
 
   RenderLock lock(*this);
+  document_ = std::move(text);
   // Moving on to something else is the end of the undo offer: an UNDO button
   // still sitting there afterwards no longer says what it would undo.
   undoArchiveId_ = 0;
@@ -833,6 +835,7 @@ void InstapaperActivity::openArticle(const int64_t id, const bool persistResume)
   topLine_ = 0;
   lineCount_ = 0;
   needsInitialPlacement_ = true;
+  pageTurned_ = false;
   readerOverlayOpen_ = false;
   hasNextArticle_ = nextUnreadArticleId(id) != 0;
   pagesUntilFullRefresh_ = 1;
@@ -848,7 +851,7 @@ void InstapaperActivity::saveProgress(const bool writeToCard) {
   instapaper::Article* article = library_.find(openId_);
   if (article == nullptr) return;
   const float progress = instapaper::progressFor(topLine_, visibleLines_, lineCount_);
-  if (std::fabs(progress - article->progress) > 0.0005f) {
+  if (instapaper::positionWorthSaving(article->progress, progress, pageTurned_)) {
     const uint32_t stamp = nowOrZero();
     article->progress = progress;
     article->progressAt = stamp;
@@ -1039,7 +1042,7 @@ void InstapaperActivity::ensureLineCache(const int fontId, const int16_t width) 
 }
 
 void InstapaperActivity::drawCachedPage(fui::DrawTarget& target, const fui::Rect& rect, const fui::TextStyle& style,
-                                        const int16_t lineHeight) const {
+                                        const int16_t lineHeight, const uint32_t firstLine) const {
   if (rect.empty() || lineHeight <= 0 || cachedLines_.empty()) return;
   const uint16_t visible = static_cast<uint16_t>(rect.height / lineHeight);
   if (visible == 0) return;
@@ -1050,7 +1053,7 @@ void InstapaperActivity::drawCachedPage(fui::DrawTarget& target, const fui::Rect
 
   char buf[224];
   for (uint16_t i = 0; i < visible; ++i) {
-    const uint32_t idx = topLine_ + i;
+    const uint32_t idx = firstLine + i;
     if (idx >= cachedLines_.size()) break;
     const LineSpan& span = cachedLines_[idx];
     const uint16_t n = span.len < 220 ? span.len : 220;
@@ -1062,14 +1065,15 @@ void InstapaperActivity::drawCachedPage(fui::DrawTarget& target, const fui::Rect
 }
 
 void InstapaperActivity::displayReaderPage(fui::DrawTarget& target, const fui::Rect& bodyRect,
-                                           const fui::TextStyle& bodyStyle, const int16_t lineHeight) {
+                                           const fui::TextStyle& bodyStyle, const int16_t lineHeight,
+                                           const uint32_t firstLine, const bool overlayShown) {
   ReaderUtils::ReaderRefreshScope refreshScope;
   const auto grayscale = renderer.grayscaleCapabilities(HalDisplay::GrayscaleMode::Overlay);
-  const bool useGray = !readerOverlayOpen_ && SETTINGS.textAntiAliasing && grayscale.supported();
+  const bool useGray = !overlayShown && SETTINGS.textAntiAliasing && grayscale.supported();
   const bool tiledGray = useGray && grayscale.stripUploads;
   const bool overlapRefresh = tiledGray && grayscale.asyncBase;
   const bool combinedBase = tiledGray && grayscale.base == HalDisplay::GrayscaleBase::Combined;
-  auto renderGrayBody = [&]() { drawCachedPage(target, bodyRect, bodyStyle, lineHeight); };
+  auto renderGrayBody = [&]() { drawCachedPage(target, bodyRect, bodyStyle, lineHeight, firstLine); };
 
   if (tiledGray) {
     if (combinedBase) {
@@ -1164,18 +1168,25 @@ void InstapaperActivity::closeArticle() {
   // marker because the reader deliberately returned to the queue.
   saveProgress(/*writeToCard=*/true);
   library_.saveResumeId(0);
-  openId_ = 0;
-  needsInitialPlacement_ = false;
-  readerOverlayOpen_ = false;
-  cachedLines_.clear();
-  cachedLines_.shrink_to_fit();
-  cachedDocId_ = 0;
-  document_.clear();
-  document_.shrink_to_fit();
-  readerMeta_.clear();
-  readerMeta_.shrink_to_fit();
-  if (auto* fcm = renderer.getFontCacheManager()) {
-    fcm->releaseSdFontCaches();
+  {
+    // A paint still running reads these from the other core, and the next one
+    // is the queue's.
+    RenderLock lock(*this);
+    phase_ = Phase::Queue;
+    rowsFitted_ = false;
+    openId_ = 0;
+    needsInitialPlacement_ = false;
+    readerOverlayOpen_ = false;
+    cachedLines_.clear();
+    cachedLines_.shrink_to_fit();
+    cachedDocId_ = 0;
+    document_.clear();
+    document_.shrink_to_fit();
+    readerMeta_.clear();
+    readerMeta_.shrink_to_fit();
+    if (auto* fcm = renderer.getFontCacheManager()) {
+      fcm->releaseSdFontCaches();
+    }
   }
   showQueue();
 }
@@ -1229,13 +1240,15 @@ void InstapaperActivity::archiveAndNext() {
   rowsFitted_ = false;
   LOG_INF("INSTA", "archive pending for %lld; opening next %lld", static_cast<long long>(id),
           static_cast<long long>(nextId));
-  openId_ = 0;
-  needsInitialPlacement_ = false;
-  readerOverlayOpen_ = false;
-  cachedLines_.clear();
-  cachedDocId_ = 0;
-  document_.clear();
+  // The archived article stays whole until openArticle() swaps the next one in,
+  // so a paint already under way never finds half of either.
   openArticle(nextId);
+  if (phase_ != Phase::Reading) {
+    RenderLock lock(*this);
+    openId_ = 0;
+    document_.clear();
+    cachedLines_.clear();
+  }
 }
 
 void InstapaperActivity::archiveById(const int64_t id) {
@@ -1280,6 +1293,7 @@ void InstapaperActivity::turnPage(const int delta) {
   const uint32_t nextTop = instapaper::turnedTopLine(topLine_, visibleLines_, lineCount_, delta);
   if (nextTop == topLine_) return;
   topLine_ = nextTop;
+  pageTurned_ = true;
   // Kick off the render immediately; persist index.tsv once the user pauses
   // paging (or immediately on close/sleep) so SD writes never add page latency.
   requestUpdate();
@@ -1316,6 +1330,10 @@ void InstapaperActivity::render(RenderLock&&) {
   fui::Rect grayBodyRect{};
   fui::TextStyle grayBodyStyle{};
   int16_t grayLineHeight = 0;
+  // Read once per paint: a page turned between the base and the grayscale
+  // passes would put one page's grays over another page's text.
+  uint32_t pageTop = 0;
+  bool overlayShown = false;
   std::optional<FontCacheManager::PrewarmScope> prewarmScope;
   const char* what = "Instapaper";
 
@@ -1395,11 +1413,13 @@ void InstapaperActivity::render(RenderLock&&) {
         if (article != nullptr) topLine_ = instapaper::topLineFor(article->progress, visibleLines_, lineCount_);
         needsInitialPlacement_ = false;
       }
+      pageTop = topLine_;
+      overlayShown = readerOverlayOpen_;
 
       const auto sb = SETTINGS.statusBarSpec();
-      const instapaper::Pages pages = instapaper::pagesFor(topLine_, visibleLines_, lineCount_);
-      if (readerOverlayOpen_ && sb.showBookProgressPercent) {
-        const float pctFloat = instapaper::progressFor(topLine_, visibleLines_, lineCount_) * 100.0f;
+      const instapaper::Pages pages = instapaper::pagesFor(pageTop, visibleLines_, lineCount_);
+      if (overlayShown && sb.showBookProgressPercent) {
+        const float pctFloat = instapaper::progressFor(pageTop, visibleLines_, lineCount_) * 100.0f;
         const int pct = std::clamp(static_cast<int>(pctFloat + 0.5f), 0, 100);
         std::snprintf(pageLabel_, sizeof(pageLabel_), "%lu / %lu  %d%%", static_cast<unsigned long>(pages.page),
                       static_cast<unsigned long>(pages.count), pct);
@@ -1410,9 +1430,9 @@ void InstapaperActivity::render(RenderLock&&) {
 
       instapaperui::ReaderModel model;
       model.title = readerTitle_.c_str();
-      model.topLine = topLine_;
+      model.topLine = pageTop;
       model.pageLabel = pageLabel_;
-      if (readerOverlayOpen_) {
+      if (overlayShown) {
         model.metaLabel = readerMeta_.empty() ? nullptr : readerMeta_.c_str();
         if (sb.showBattery) {
           model.showBattery = true;
@@ -1429,10 +1449,10 @@ void InstapaperActivity::render(RenderLock&&) {
           model.clockLabel = clockLabel_;
         }
       }
-      model.canPagePrev = topLine_ > 0;
-      model.canPageNext = visibleLines_ > 0 && topLine_ + visibleLines_ < lineCount_;
+      model.canPagePrev = pageTop > 0;
+      model.canPageNext = visibleLines_ > 0 && pageTop + visibleLines_ < lineCount_;
       model.hasNextArticle = hasNextArticle_;
-      model.showOverlay = readerOverlayOpen_;
+      model.showOverlay = overlayShown;
       model.margin = margin;
 
       // Keep the prewarm scope alive across both drawCachedPage() and
@@ -1440,11 +1460,11 @@ void InstapaperActivity::render(RenderLock&&) {
       // does not clear the decompressed glyph cache before drawing begins.
       if (auto* fcm = renderer.getFontCacheManager()) {
         prewarmScope.emplace(*fcm);
-        drawCachedPage(target, body, tokens.bodyText, lineHeight);
+        drawCachedPage(target, body, tokens.bodyText, lineHeight, pageTop);
         prewarmScope->endScanAndPrewarm();
       }
 
-      drawCachedPage(target, body, tokens.bodyText, lineHeight);
+      drawCachedPage(target, body, tokens.bodyText, lineHeight, pageTop);
       instapaperui::buildReaderChrome(screen, model);
       grayBodyRect = body;
       grayBodyStyle = tokens.bodyText;
@@ -1651,7 +1671,7 @@ void InstapaperActivity::render(RenderLock&&) {
   const auto labels = mappedInput.mapLabels("Back", "", reading ? "Prev" : "Up", reading ? "Next" : "Down");
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
   if (reading) {
-    displayReaderPage(target, grayBodyRect, grayBodyStyle, grayLineHeight);
+    displayReaderPage(target, grayBodyRect, grayBodyStyle, grayLineHeight, pageTop, overlayShown);
   } else {
     renderer.displayBuffer();
   }

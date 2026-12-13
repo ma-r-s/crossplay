@@ -230,6 +230,12 @@ float progressFor(const uint32_t topLine, const uint32_t visibleLines, const uin
   return static_cast<float>(topLine) / static_cast<float>(lineCount);
 }
 
+bool positionWorthSaving(const float saved, const float shown, const bool pageTurned) {
+  if (!pageTurned) return shown >= 1.0f && saved < 1.0f;
+  const float moved = shown > saved ? shown - saved : saved - shown;
+  return moved > 0.0005f;
+}
+
 Pages pagesFor(const uint32_t topLine, const uint32_t visibleLines, const uint32_t lineCount) {
   Pages out;
   if (visibleLines == 0 || lineCount == 0) return out;

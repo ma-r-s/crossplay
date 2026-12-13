@@ -575,6 +575,29 @@ void testProgressRoundTripThroughIndexDoesNotDriftBackOneLine() {
   }
 }
 
+// Opening an article and closing it again leaves the saved position alone, at
+// every fraction a phone can send. Saving the rounded one would carry a newer
+// timestamp than the phone's, and Instapaper keeps the newest.
+void testOpeningIsNotReading() {
+  for (const uint32_t total : {36u, 85u, 240u, 513u}) {
+    const uint32_t vis = 14;
+    for (int tenths = 0; tenths < 1000; ++tenths) {
+      const float saved = static_cast<float>(tenths) / 1000.0f;
+      const uint32_t top = instapaper::topLineFor(saved, vis, total);
+      const float shown = instapaper::progressFor(top, vis, total);
+      if (shown >= 1.0f) continue;  // the last page is on screen: that is the end
+      CHECK(!instapaper::positionWorthSaving(saved, shown, false));
+    }
+  }
+  // Turning a page moves the position, in either direction.
+  CHECK(instapaper::positionWorthSaving(0.50f, 0.55f, true));
+  CHECK(instapaper::positionWorthSaving(0.50f, 0.45f, true));
+  CHECK(!instapaper::positionWorthSaving(0.50f, 0.50f, true));
+  // An article that fits on one page is finished by being opened, once.
+  CHECK(instapaper::positionWorthSaving(0.0f, instapaper::progressFor(0, 17, 10), false));
+  CHECK(!instapaper::positionWorthSaving(1.0f, 1.0f, false));
+}
+
 }  // namespace
 
 int main() {
@@ -606,6 +629,7 @@ int main() {
   testProgressCountsTheEndAsFinished();
   testAFinishedArticleReopensAtItsEnd();
   testProgressRoundTripThroughIndexDoesNotDriftBackOneLine();
+  testOpeningIsNotReading();
   std::printf("%d checks, %d failed\n", checksRun, checksFailed);
   return checksFailed == 0 ? 0 : 1;
 }
