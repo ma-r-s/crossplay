@@ -11587,7 +11587,7 @@ void testTheReaderPagesAndArchives() {
 
 // The end-of-article action bar lives inside the reserved bottom strip on the
 // last page, offering BACK TO LIST, ARCHIVE, and (when another unread article
-// exists) ARCHIVE & NEXT / NEXT without ever overlapping the last line of text
+// exists) ARCHIVE & NEXT without ever overlapping the last line of text
 // in portrait, landscape, wide margins, or large fonts.
 void testArchiveIsLiveOnTheLastPage() {
   const std::string longDoc = longArticle(12u * 1024u);
@@ -11663,12 +11663,21 @@ void testArchiveIsLiveOnTheLastPage() {
     instapaperui::buildReader(screen, model, body);
 
     const int16_t edgeY = static_cast<int16_t>(ctx.height - 2);
-    CHECK(out.tap(ctx.width / 6, edgeY).action == instapaperui::ActionCloseReader);
-    CHECK(out.tap(ctx.width / 2, edgeY).action == instapaperui::ActionArchive);
-    CHECK(out.tap((ctx.width * 5) / 6, edgeY).action == instapaperui::ActionArchiveNext);
+    // Each label's own column at the bottom edge fires its own action, and the
+    // button that archives says so whole.
+    const auto edgeUnder = [&](const char* label) {
+      for (const auto& run : out.target.texts) {
+        if (run.text == label) return out.tap(run.rect.x + run.rect.width / 2, edgeY).action;
+      }
+      return fui::ActionId{};
+    };
+    CHECK(out.tap(2, edgeY).action == instapaperui::ActionCloseReader);
+    CHECK(edgeUnder("ARCHIVE") == instapaperui::ActionArchive);
+    CHECK(edgeUnder("ARCHIVE & NEXT") == instapaperui::ActionArchiveNext);
+    CHECK(out.tap(ctx.width - 2, edgeY).action == instapaperui::ActionArchiveNext);
     CHECK(drewLabelWhole(out, "BACK TO LIST") || drewLabelWhole(out, "LIST"));
     CHECK(drewLabelWhole(out, "ARCHIVE"));
-    CHECK(drewLabelWhole(out, "ARCHIVE & NEXT") || drewLabelWhole(out, "NEXT"));
+    CHECK(drewLabelWhole(out, "ARCHIVE & NEXT"));
 
     // Body text must stay strictly above the bottom bar hairline.
     const int16_t barTop = static_cast<int16_t>(bodyRect.bottom() + 1);

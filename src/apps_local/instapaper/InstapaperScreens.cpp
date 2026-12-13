@@ -471,29 +471,40 @@ void buildReaderChrome(toybox::Screen& screen, const ReaderModel& model) {
       const int16_t gap = device.width >= 600 ? toybox::kGutter : 8;
       const int16_t gapLeft = static_cast<int16_t>(gap / 2);
       const int16_t gapRight = static_cast<int16_t>(gap - gapLeft);
-      const int16_t thirdW = static_cast<int16_t>((barW - gap * 2) / 3);
-      const int16_t lastW = static_cast<int16_t>(barW - thirdW * 2 - gap * 2);
+      // Sized by their words, not in thirds: the last button archives, and its
+      // label has to say so at every width.
+      const char* const nextLabel = "ARCHIVE & NEXT";
+      constexpr int16_t kPad = 16;
+      const auto wanted = [&](const char* label) {
+        return static_cast<int16_t>(screen.target().measureText(buttonStyle.font, label, buttonStyle).width + kPad);
+      };
+      const int16_t room = static_cast<int16_t>(barW - gap * 2 - wanted("ARCHIVE") - wanted(nextLabel));
+      const char* const backLabel = wanted("BACK TO LIST") <= room ? "BACK TO LIST" : "LIST";
+      const int16_t spare = static_cast<int16_t>((room - wanted(backLabel)) / 3);
+      const int16_t backW = static_cast<int16_t>(wanted(backLabel) + spare);
+      const int16_t archiveW = static_cast<int16_t>(wanted("ARCHIVE") + spare);
+      const int16_t lastW = static_cast<int16_t>(barW - gap * 2 - backW - archiveW);
 
       fui::ButtonProps back;
-      back.label = fitButtonLabel(screen.target(), buttonStyle, thirdW, "BACK TO LIST", "LIST");
+      back.label = backLabel;
       back.action = ActionCloseReader;
       back.text = buttonStyle;
       back.styles = toybox::rowStyles();
       back.hitPadding = fui::Insets{topPad, gapLeft, bottomPad, barX};
-      screen.button(back, fui::makeRect(barX, btnY, thirdW, btnH));
+      screen.button(back, fui::makeRect(barX, btnY, backW, btnH));
 
-      const int16_t midX = static_cast<int16_t>(barX + thirdW + gap);
+      const int16_t midX = static_cast<int16_t>(barX + backW + gap);
       fui::ButtonProps archive;
       archive.label = "ARCHIVE";
       archive.action = ActionArchive;
       archive.text = buttonStyle;
       archive.styles = toybox::rowStyles();
       archive.hitPadding = fui::Insets{topPad, gapLeft, bottomPad, gapRight};
-      screen.button(archive, fui::makeRect(midX, btnY, thirdW, btnH));
+      screen.button(archive, fui::makeRect(midX, btnY, archiveW, btnH));
 
-      const int16_t nextX = static_cast<int16_t>(midX + thirdW + gap);
+      const int16_t nextX = static_cast<int16_t>(midX + archiveW + gap);
       fui::ButtonProps next;
-      next.label = fitButtonLabel(screen.target(), buttonStyle, lastW, "ARCHIVE & NEXT", "NEXT");
+      next.label = nextLabel;
       next.action = ActionArchiveNext;
       next.text = buttonStyle;
       next.hitPadding = fui::Insets{topPad, rightPad, bottomPad, gapRight};
