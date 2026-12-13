@@ -108,6 +108,14 @@ What the simulator does not settle:
   simulator's input path, not the panel, but touch alignment is item 2 below
   for a reason.
 
+## The screen's own voltage
+
+These panels do not all want the same drive voltage, and the wrong one shows as
+ghosting or as blacks that fade while the screen sits still. The reader measures
+its own: put it to sleep while it is on a USB cable and it takes about 9 seconds
+longer, under the sleep popup. After three of those it uses the middle reading;
+until then it uses the stock value.
+
 ## Hardware verification
 
 What a first owner should check, in order, before trusting it with books:

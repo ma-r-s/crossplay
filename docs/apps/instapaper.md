@@ -33,19 +33,27 @@ do nothing on a queue that already fits, because there is nowhere to page to.
 Articles are opened by tapping; there is no cursor, and no key to move one --
 the X4 Pro has no Confirm button.
 
-- Tap a row to open it. The side keys turn pages, so do the two arrows at the
-  bottom right.
-- **ARCHIVE** puts the article away -- it leaves your unread list everywhere,
-  the same as archiving it in any other Instapaper client. It sits at the
-  bottom LEFT, away from the page arrows, so a miss while paging turns a page
-  instead.
+- Tap a row to open it. The tick beside a row archives that article without
+  opening it.
+- **NEW** / **OLD** beside SYNC flips the list between newest and oldest first.
+- An article uses the book reader's own settings: font, size, margins,
+  orientation and anti-aliasing. Change them in **Settings > Reader**.
+- Turn pages with the side keys, by tapping the left or right of the page, or
+  by swiping up and down.
+- Tap the middle of the page for the article's source, your progress and the
+  battery, with **BACK TO LIST** and **ARCHIVE** below. Tap again to hide them.
+- The last page offers **ARCHIVE & NEXT**, which puts the article away and opens
+  the next one.
+- **ARCHIVE** puts the article away: it leaves your unread list everywhere, the
+  same as archiving it in any other Instapaper client.
 - **PUT BACK** appears beside SYNC once you archive something, and takes it
   back. It is there until the next sync carries the archive up, or until you
-  open another article. After that, undo it from the Instapaper website or app.
+  open another article, which ARCHIVE & NEXT does at once. After that, undo it
+  from the Instapaper website or app.
 - **BACK** leaves the article where you are. Your position syncs up on the next
   SYNC, so the phone picks up where the reader left off, and the other way
-  round. An article you read to the end reopens on its last page, not at the
-  top.
+  round. Opening an article without turning a page leaves its position alone.
+- Leave the app or put the reader to sleep mid-article and it opens there again.
 
 The reader holds the newest 120 articles. Older ones stay in your account; they
 are simply not on the card.
