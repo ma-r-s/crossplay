@@ -66,7 +66,9 @@ typedef struct {
 } Score;
 
 // -------------------------------- Global Data -------------------------------
-extern Byte         pat3set[8192];
+// FORK CHANGE: pat3set (8 KB) and allpoints (1.7 KB) are allocated in PSRAM
+// on init and freed in michi_bridge_forget() instead of pinning static DRAM.
+extern Byte*        pat3set;
 extern int          npat3;
 extern Byte*        pat3set_p[15];
 extern Mark*        already_suggested;
@@ -75,13 +77,15 @@ extern int          use_dynamic_komi;
 extern double       komi_per_handicap_stone;
 extern char         Live_gfx[80];
 extern int          Live_gfx_interval;
-extern Point        allpoints[BOARDSIZE];
+extern Point*       allpoints;
 extern float        nplayouts, nplayouts_per_second;
 extern float        start_playouts_sec, stop_playouts_sec;
 extern int          nplayouts_real;
 extern float        saved_time_left;
 extern float        best2, bestr, bestwr;
+#ifdef MICHI_LARGE_PATTERNS
 extern ZobristHash  zobrist_hashdata[ZOBRIST_HASH_SIZE][4];
+#endif
 //================================== Code =====================================
 //------------------------- Functions in control.c ----------------------------
 void   compute_all_status(Position *pos, int owner_map[BOARDSIZE],
@@ -119,6 +123,7 @@ char*  param_tree(const char *param);
 //------------------------- Functions in patterns.c ---------------------------
 void   free_large_patterns(void);
 void   make_pat3set(void);
+void   free_pat3set(void);
 // FORK CHANGE: the ladder reader's Position stack is allocated rather than
 // static -- 500 of them is 2.8MB of .bss, which does not fit this chip's DRAM
 // segment at all. See michi.c.

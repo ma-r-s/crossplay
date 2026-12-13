@@ -666,10 +666,11 @@ void ToyBattleActivity::drawLinkArt(const Rect& area) {
   const fui::InputSnapshot noInput{};
   // A scratch buffer, not the shared one: the link chrome owns the screen and
   // its own hit table while this runs, and drawing through `interactions` would
-  // rebuild the table under the buttons the player is looking at. Static
-  // because a 24-entry buffer is well past this project's 256-byte stack rule.
-  static toybox::Interactions scratch;
-  toybox::Frame frame(target, device, noInput, scratch);
+  // rebuild the table under the buttons the player is looking at. Held as an
+  // activity member rather than a local or static so it stays off the stack and
+  // releases when Toy Battle closes.
+  linkArtScratch.clear();
+  toybox::Frame frame(target, device, noInput, linkArtScratch);
   toybox::Screen surface(frame);
   tbui::miniBoard(surface,
                   fui::makeRect(static_cast<int16_t>(area.x), static_cast<int16_t>(area.y),

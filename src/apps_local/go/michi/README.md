@@ -60,6 +60,14 @@ on the move, and an app that plays on where upstream would have passed.
 - **`board_util.c`: `michi_malloc`/`michi_calloc` allocate from PSRAM** on
   ESP32, falling back to internal RAM. The search tree is hundreds of kilobytes
   and internal SRAM does not have it to spare.
+- **`patterns.c`, `board_util.c`, `board.h`, `MichiShim.c`: keep Go's tables out
+  of static internal DRAM.** `pat3set` (8 KB) and `allpoints` (1.7 KB) are
+  allocated via `michi_calloc` on init and freed in `michi_bridge_forget()`;
+  large-pattern tables (`zobrist_hashdata`, `color`, `pat_gridcular_seq1d`,
+  `large_board`, `large_coord`, ~17.6 KB total) compile out unless
+  `MICHI_LARGE_PATTERNS` is defined since `patterns.prob`/`patterns.spat` are
+  not vendored; and `BUFLEN` is 256 instead of 4096 (saving 7.7 KB across the
+  two static log buffers).
 
 **The five bugs:**
 
