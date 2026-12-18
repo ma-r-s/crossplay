@@ -725,12 +725,10 @@ void SketchActivity::drawToolbar() const {
   for (int i = 0; i < sketch::kToolCount; ++i) {
     const sketch::Rect& r = canvasLayout_.toolbar[i];
     const auto btn = static_cast<sketch::ToolbarButton>(i);
-    const bool active =
-        (btn == sketch::ToolbarButton::Pen && config_.tool == sketch::Tool::Pen) ||
-        (btn == sketch::ToolbarButton::Eraser && config_.tool == sketch::Tool::Eraser);
-    const bool disabled =
-        (btn == sketch::ToolbarButton::Undo && !history_.canUndo()) ||
-        (btn == sketch::ToolbarButton::Redo && !history_.canRedo());
+    const bool active = (btn == sketch::ToolbarButton::Pen && config_.tool == sketch::Tool::Pen) ||
+                        (btn == sketch::ToolbarButton::Eraser && config_.tool == sketch::Tool::Eraser);
+    const bool disabled = (btn == sketch::ToolbarButton::Undo && !history_.canUndo()) ||
+                          (btn == sketch::ToolbarButton::Redo && !history_.canRedo());
 
     if (active) {
       renderer.fillRect(r.x, r.y, r.w, r.h, true);
