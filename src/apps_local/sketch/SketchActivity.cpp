@@ -129,18 +129,17 @@ void SketchActivity::onEnter() {
 
 void SketchActivity::onExit() {
   ready_.store(false, std::memory_order_release);
-  {
-    RenderLock lock;
-    drainStrokeOps();
-    saveCurrentIfDirty();
-    saveConfig();
-    for (int i = 0; i < sketch::kCardsPerPage; ++i) {
-      thumbs_[i].release();
-      thumbValid_[i] = false;
-    }
-    history_.release();
-    canvas_.release();
+  // ActivityManager::exitActivity() already holds RenderLock here; never re-acquire it
+  // or leaving Sketchpad (Back, Home, or auto-sleep) self-deadlocks Core 0.
+  drainStrokeOps();
+  saveCurrentIfDirty();
+  saveConfig();
+  for (int i = 0; i < sketch::kCardsPerPage; ++i) {
+    thumbs_[i].release();
+    thumbValid_[i] = false;
   }
+  history_.release();
+  canvas_.release();
   Activity::onExit();
 }
 
@@ -566,13 +565,8 @@ void SketchActivity::loop() {
   }
 
   // Exit to shelf when Back arrives outside an active canvas stroke.
+  // ActivityManager invokes onExit() under its RenderLock to drain and save.
   if (back && view_ == View::Canvas) {
-    {
-      RenderLock lock;
-      drainStrokeOps();
-      saveCurrentIfDirty();
-      saveConfig();
-    }
     shelf::leave(renderer, mappedInput);
     return;
   }
