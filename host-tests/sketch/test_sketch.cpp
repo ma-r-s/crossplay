@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "../../src/apps_local/sketch/SketchCore.h"
+#include "../../src/apps_local/sketch/SketchExample.h"
 
 namespace {
 
@@ -211,6 +212,27 @@ void testLayoutsOnAllPanels() {
   }
 }
 
+void testExampleSketchRle() {
+  const int panels[][2] = {{480, 800}, {552, 768}};
+  for (const auto& p : panels) {
+    const sketch::CanvasLayout cl = sketch::computeCanvasLayout(p[0], p[1], 83);
+    sketch::Canvas c;
+    expect(c.init(cl.canvas.w, cl.canvas.h), "example canvas init");
+    expect(sketch::decodePackBitsIntoCanvas(sketch::kExampleSketchRle, sketch::kExampleSketchRleSize,
+                                            sketch::kExampleWidth, sketch::kExampleHeight, c),
+           "decode built-in example sketch");
+    expect(!c.isBlank(), "example sketch has ink");
+    // Corners remain clean white margin.
+    expect(!c.getPixel(0, 0) && !c.getPixel(c.width() - 1, c.height() - 1), "example sketch leaves clean margins");
+  }
+
+  // Truncated RLE stream fails cleanly.
+  sketch::Canvas tiny;
+  expect(tiny.init(64, 64), "tiny canvas init");
+  const uint8_t badRle[] = {0x05, 0x00, 0x00};  // claims 6 literal bytes, only 2 present
+  expect(!sketch::decodePackBitsIntoCanvas(badRle, sizeof(badRle), 16, 16, tiny), "truncated RLE rejected");
+}
+
 }  // namespace
 
 int main() {
@@ -220,6 +242,7 @@ int main() {
   testBmpCodecAndThumbnail();
   testNamesAndConfig();
   testLayoutsOnAllPanels();
+  testExampleSketchRle();
   std::printf("%d checks, %d failed\n", checks, failed);
   return failed ? 1 : 0;
 }

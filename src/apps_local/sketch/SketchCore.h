@@ -713,6 +713,56 @@ inline bool downsampleBmpToCanvas(const uint8_t* data, const size_t size, Canvas
   return true;
 }
 
+// Decodes a PackBits-RLE 1-bit bitmap (MSB-first, 1 = white, 0 = black) of size
+// `srcW x srcH` centered into `dst`. Used for the built-in first-launch example.
+inline bool decodePackBitsIntoCanvas(const uint8_t* rle, const size_t rleSize, const int srcW, const int srcH,
+                                     Canvas& dst) {
+  if (!rle || rleSize == 0 || srcW <= 0 || srcH <= 0 || !dst.valid()) return false;
+  const int srcRb = (srcW + 7) / 8;
+  const size_t expected = static_cast<size_t>(srcRb) * static_cast<size_t>(srcH);
+  const int offX = (dst.width() - srcW) / 2;
+  const int offY = (dst.height() - srcH) / 2;
+
+  dst.clear();
+  size_t outIdx = 0;
+  size_t pos = 0;
+
+  auto emitByte = [&](const uint8_t byte) {
+    if (outIdx >= expected) return;
+    if (byte != 0xFF) {
+      const int sy = static_cast<int>(outIdx / static_cast<size_t>(srcRb));
+      const int sb = static_cast<int>(outIdx % static_cast<size_t>(srcRb));
+      const int dy = sy + offY;
+      if (dy >= 0 && dy < dst.height()) {
+        const int baseX = sb * 8;
+        for (int bit = 0; bit < 8; ++bit) {
+          const int sx = baseX + bit;
+          if (sx >= srcW) break;
+          if ((byte & static_cast<uint8_t>(0x80u >> bit)) == 0) {
+            dst.setPixel(sx + offX, dy, true);
+          }
+        }
+      }
+    }
+    ++outIdx;
+  };
+
+  while (pos < rleSize && outIdx < expected) {
+    const uint8_t code = rle[pos++];
+    if (code < 128) {
+      const size_t count = static_cast<size_t>(code) + 1;
+      if (pos + count > rleSize) return false;
+      for (size_t i = 0; i < count; ++i) emitByte(rle[pos++]);
+    } else if (code > 128) {
+      if (pos >= rleSize) return false;
+      const size_t count = static_cast<size_t>(257 - code);
+      const uint8_t val = rle[pos++];
+      for (size_t i = 0; i < count; ++i) emitByte(val);
+    }
+  }
+  return outIdx == expected;
+}
+
 // ---- Sketch filenames, IDs, and persisted config ----
 
 // Parses "sketch-001.bmp" (case-insensitive) into its positive ID, or -1 if invalid.

@@ -20,6 +20,7 @@
 #include "../ui/ToyboxFonts.h"
 #include "../ui/ToyboxMetrics.h"
 #include "../ui/ToyboxTheme.h"
+#include "SketchExample.h"
 
 namespace fui = freeink::ui;
 
@@ -93,7 +94,7 @@ void SketchActivity::onEnter() {
     history_.configure(canvas_.sizeBytes(), allocCanvasBuffer, freeCanvasBuffer);
   }
 
-  loadConfig();
+  const bool hadConfig = loadConfig();
   mirroredTool_.store(static_cast<uint8_t>(config_.tool), std::memory_order_release);
   mirroredSize_.store(static_cast<uint8_t>(config_.size), std::memory_order_release);
 
@@ -108,6 +109,13 @@ void SketchActivity::onEnter() {
     }
     if (!found) config_.activeId = sketchIds_[sketchCount_ - 1];
     loadSketch(config_.activeId);
+  } else if (!hadConfig &&
+             sketch::decodePackBitsIntoCanvas(sketch::kExampleSketchRle, sketch::kExampleSketchRleSize,
+                                              sketch::kExampleWidth, sketch::kExampleHeight, canvas_)) {
+    // Seed the built-in example once on first launch; saving sketch.cfg ensures
+    // deleting the example later leaves an empty canvas instead of re-seeding it.
+    config_.activeId = 1;
+    saveCurrentSketch();
   } else {
     config_.activeId = 1;
     canvas_.clear();
@@ -214,11 +222,13 @@ bool SketchActivity::drainStrokeOps() {
   return changed;
 }
 
-void SketchActivity::loadConfig() {
+bool SketchActivity::loadConfig() {
   std::string data;
   if (Storage.readFileToString("SKETCH", kConfigPath, 256, data)) {
     sketch::decodeConfig(data.data(), data.size(), config_);
+    return true;
   }
+  return false;
 }
 
 void SketchActivity::saveConfig() const {

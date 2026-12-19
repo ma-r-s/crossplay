@@ -51,7 +51,7 @@ class SketchActivity final : public Activity {
   void queueStrokeOp(const StrokeOp& op);
   bool drainStrokeOps();
 
-  void loadConfig();
+  bool loadConfig();
   void saveConfig() const;
   void scanSketches();
   bool loadSketch(int id);
