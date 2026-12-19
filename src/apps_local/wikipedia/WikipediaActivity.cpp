@@ -878,6 +878,13 @@ void WikipediaActivity::routeAction(const int action, const int value) {
       history_.clear();
       openRandom();
       return;
+    case wikiui::ActionClearRecent:
+      // The trail only: CONTINUE is where you are reading, not a record.
+      LOG_INF(kTag, "recent cleared (%u)", static_cast<unsigned>(state_.recent.size()));
+      state_.recent.clear();
+      saveState();
+      requestUpdate();
+      return;
     case wikiui::ActionClear:
       // The X closes the search: the text goes and the keyboard with it.
       keyboardShown_ = false;

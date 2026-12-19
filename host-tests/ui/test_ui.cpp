@@ -15119,9 +15119,28 @@ void testWikipediaSearchRowsCarryTheirIndex() {
     }
     const FakeTarget::TextRun* parts = out.target.find("3 OF 46 PARTS ON THE CARD");
     CHECK(parts != nullptr && tapRun(out, parts).action == wikiui::ActionInstall);
+    // The trail can be emptied from its own caption (#372).
+    const FakeTarget::TextRun* clearRecent = out.target.find("CLEAR");
+    CHECK(clearRecent != nullptr);
+    if (clearRecent != nullptr && recent != nullptr) {
+      CHECK(tapRun(out, clearRecent).action == wikiui::ActionClearRecent);
+      CHECK(clearRecent->rect.bottom() <= recent->rect.y);
+      // Just under the caption is the first row, not CLEAR.
+      const fui::ActionEvent first = out.tap(clearRecent->rect.x, clearRecent->rect.bottom() + 6);
+      CHECK(first.action == wikiui::ActionRecent);
+    }
     // The count line is the way to a newer pack too, complete or not.
     const FakeTarget::TextRun* countLine = out.target.find(home.footer);
     CHECK(countLine != nullptr && tapRun(out, countLine).action == wikiui::ActionInstall);
+  }
+  // No trail, no CLEAR.
+  {
+    wikiui::SearchModel empty = home;
+    empty.recentCount = 0;
+    Rendered out;
+    buildWikiSearch(out, empty);
+    CHECK(!out.target.drew("RECENT"));
+    CHECK(!out.target.drew("CLEAR"));
   }
   // More matches than the panel holds: the last line says so, above the keys.
   wikiui::SearchModel more = model;
