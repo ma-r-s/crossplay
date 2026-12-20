@@ -559,6 +559,45 @@ void testAFinishedArticleReopensAtItsEnd() {
   CHECK(instapaper::topLineFor(1.0f, 17, 10) == 0);
 }
 
+// Serializing progress to 4 decimal places in index.tsv and reopening must land
+// back on the exact same topLine rather than truncating one line earlier.
+void testProgressRoundTripThroughIndexDoesNotDriftBackOneLine() {
+  for (const uint32_t total : {36u, 85u, 135u, 240u, 513u}) {
+    const uint16_t vis = 14;
+    for (uint32_t top = 0; top + vis < total; top += vis) {
+      instapaper::Article a = make(900, "Round trip");
+      a.progress = instapaper::progressFor(top, vis, total);
+      std::vector<instapaper::Article> parsed;
+      CHECK(instapaper::parseIndex(instapaper::serializeIndex({a}), parsed));
+      CHECK(parsed.size() == 1);
+      CHECK(instapaper::topLineFor(parsed[0].progress, vis, total) == top);
+    }
+  }
+}
+
+// Opening an article and closing it again leaves the saved position alone, at
+// every fraction a phone can send. Saving the rounded one would carry a newer
+// timestamp than the phone's, and Instapaper keeps the newest.
+void testOpeningIsNotReading() {
+  for (const uint32_t total : {36u, 85u, 240u, 513u}) {
+    const uint32_t vis = 14;
+    for (int tenths = 0; tenths < 1000; ++tenths) {
+      const float saved = static_cast<float>(tenths) / 1000.0f;
+      const uint32_t top = instapaper::topLineFor(saved, vis, total);
+      const float shown = instapaper::progressFor(top, vis, total);
+      if (shown >= 1.0f) continue;  // the last page is on screen: that is the end
+      CHECK(!instapaper::positionWorthSaving(saved, shown, false));
+    }
+  }
+  // Turning a page moves the position, in either direction.
+  CHECK(instapaper::positionWorthSaving(0.50f, 0.55f, true));
+  CHECK(instapaper::positionWorthSaving(0.50f, 0.45f, true));
+  CHECK(!instapaper::positionWorthSaving(0.50f, 0.50f, true));
+  // An article that fits on one page is finished by being opened, once.
+  CHECK(instapaper::positionWorthSaving(0.0f, instapaper::progressFor(0, 17, 10), false));
+  CHECK(!instapaper::positionWorthSaving(1.0f, 1.0f, false));
+}
+
 }  // namespace
 
 int main() {
@@ -589,6 +628,8 @@ int main() {
   testPagingWalksToTheEndAndStops();
   testProgressCountsTheEndAsFinished();
   testAFinishedArticleReopensAtItsEnd();
+  testProgressRoundTripThroughIndexDoesNotDriftBackOneLine();
+  testOpeningIsNotReading();
   std::printf("%d checks, %d failed\n", checksRun, checksFailed);
   return checksFailed == 0 ? 0 : 1;
 }

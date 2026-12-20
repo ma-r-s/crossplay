@@ -200,6 +200,13 @@ uint32_t topLineFor(float progress, uint32_t visibleLines, uint32_t lineCount);
 // would report about 90%.
 float progressFor(uint32_t topLine, uint32_t visibleLines, uint32_t lineCount);
 
+// Whether the position on screen should replace the saved one, with a fresh
+// timestamp. Reopening rounds to a whole line, so the two nearly always differ
+// a little; Instapaper keeps the newest timestamp, so saving that difference
+// would let an article only opened here overrule the page reached on a phone.
+// With no page turned, only reaching the end counts (a one-page article).
+bool positionWorthSaving(float saved, float shown, bool pageTurned);
+
 struct Pages {
   uint32_t page = 1;   // 1-based
   uint32_t count = 1;  // never 0, so "n / 0" cannot be drawn
