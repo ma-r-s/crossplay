@@ -210,8 +210,12 @@ else bad "paintBusyNow() does not requestUpdate(true) at function-body level; a 
 if nocomment < "$INS" | preceded_within '^[[:space:]]+paintBusyNow[(]' 'sync_[.]pairAbandon[(]' 8; then ok
 else bad "a sync_.pairAbandon() in $INS is not preceded by paintBusyNow(); that is a blocking TLS revoke with whatever screen the reader was on left frozen behind it"; fi
 
-if reached "$(stmt "$I2" 'renderer\.displayBuffer\(\)')" "$(body "$INS" '^void InstapaperActivity::render[(]')"; then ok
-else bad "InstapaperActivity::render() has no REACHABLE displayBuffer() at function-body level"; fi
+# Phase::Reading uses ReaderUtils refresh cycles and grayscale AA in
+# displayReaderPage(), while every non-reading phase (including Phase::Busy)
+# takes the else branch and calls renderer.displayBuffer().
+ins_render=$(body "$INS" '^void InstapaperActivity::render[(]')
+if reached "$(stmt "$I4" 'renderer\.displayBuffer\(\)')" "$ins_render" && has_re '  \} else \{' "$ins_render"; then ok
+else bad "InstapaperActivity::render() has no REACHABLE displayBuffer() on the non-reading path"; fi
 
 # ---------------------------------------------------------------------------
 # CASE 4: xkcd's catch-up. Not a mis-ordered busy state and not a missing one:
