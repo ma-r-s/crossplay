@@ -23,10 +23,10 @@ Everything above the marker is written by hand.
 
 ### 1.16.5
 
-- Add freehand Sketchpad app with BMP gallery (#375)
-- Inherit reader settings, fix reading position resume, and upgrade reader/queue UX (#369)
 - Wikipedia: CLEAR empties the recent articles. Thanks, squirrel1029284756
 - xkcd: the download shows what it is doing from the first second. Thanks, joshuacarmack
+- Sketchpad: a new app in Apps. Draw with your finger, undo and redo, and keep your drawings in a gallery. Thanks, sarefo
+- Instapaper: articles use your reader's font, size and margins, open where you left off, and can be archived straight from the list. Thanks, sarefo
 
 ### 1.16.4
 
