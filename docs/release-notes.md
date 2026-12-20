@@ -21,6 +21,11 @@ Everything above the marker is written by hand.
 
 <!-- releases, newest first -->
 
+### 1.16.4
+
+- Reclaim ~74 KB of static internal DRAM and route wolfSSL to PSRAM on S3 (#364)
+- EEGO A4: darker blacks and less ghosting. To let the reader tune its own screen, put it to sleep three times while it is plugged in.
+
 ### 1.16.3
 
 - Sign: a new app in Apps. BUSY, MEETING, AWAY or your own words, full screen for your desk or door. Thanks, michikrug
