@@ -49,6 +49,7 @@
 #include "../../src/apps_local/solitaire/SolitaireScreens.h"
 #include "../../src/apps_local/study/StudyScreens.h"
 #include "../../src/apps_local/sudoku/SudokuScreens.h"
+#include "../../src/apps_local/tictactoe/TicTacToeScreens.h"
 #include "../../src/apps_local/toybattle/ToyBattleMenus.h"
 #include "../../src/apps_local/toybattle/ToyBattleScreens.h"
 #include "../../src/apps_local/traintracks/TrainTracksScreens.h"
@@ -1610,6 +1611,77 @@ void triviaReportScreensClearTheChrome() {
     triviaui::buildNotice(screen, model);
     CHECK(notice.target.drew("REPORT SENT"));
     CHECK(bandRectOf(notice.target).height > 0);
+  }
+}
+
+void tictactoeScreensClearTheChrome() {
+  const fui::DeviceContext ctx = device();
+  const fui::InputSnapshot noInput{};
+
+  {
+    Rendered menu;
+    toybox::Frame frame(menu.target, ctx, noInput, menu.interactions);
+    toybox::Screen screen(frame, toybox::themeTokens());
+    tttui::MenuModel model;
+    model.mode = tictactoe::Mode::Classic;
+    model.opponent = tictactoe::Opponent::Computer;
+    model.level = tictactoe::Level::Normal;
+    tttui::buildMenu(screen, model);
+    CHECK(menu.target.drew("TIC-TAC-TOE"));
+    CHECK(!menu.interactions.overflowed());
+    CHECK(bandRectOf(menu.target).height == toybox::kHeaderHeight);
+  }
+  {
+    Rendered settings;
+    toybox::Frame frame(settings.target, ctx, noInput, settings.interactions);
+    toybox::Screen screen(frame, toybox::themeTokens());
+    tttui::SettingsModel model;
+    tttui::buildSettings(screen, model);
+    CHECK(settings.target.drew("DONE"));
+    CHECK(!settings.interactions.overflowed());
+    CHECK(bandRectOf(settings.target).height == toybox::kHeaderHeight);
+  }
+  {
+    Rendered howto;
+    toybox::Frame frame(howto.target, ctx, noInput, howto.interactions);
+    toybox::Screen screen(frame, toybox::themeTokens());
+    tttui::HowToModel model;
+    model.page = 0;
+    tttui::buildHowTo(screen, model);
+    CHECK(!howto.interactions.overflowed());
+    CHECK(bandRectOf(howto.target).height == toybox::kHeaderHeight);
+  }
+  {
+    Rendered board;
+    toybox::Frame frame(board.target, ctx, noInput, board.interactions);
+    toybox::Screen screen(frame, toybox::themeTokens());
+    tttui::BoardModel model;
+    tictactoe::start(model.game, tictactoe::Mode::Ultimate);
+    tictactoe::play(model.game, 40);
+    tttui::buildBoard(screen, model);
+    CHECK(!board.interactions.overflowed());
+    CHECK(bandRectOf(board.target).height == toybox::kHeaderHeight);
+    const tttui::BoardBox box = tttui::boardBox(ctx);
+    CHECK(tttui::cellAt(ctx, tictactoe::Mode::Classic, box.left + box.size / 2, box.top + box.size / 2) == 4);
+    CHECK(tttui::cellAt(ctx, tictactoe::Mode::Ultimate, box.left + box.size / 2, box.top + box.size / 2) == 40);
+  }
+  {
+    Rendered result;
+    toybox::Frame frame(result.target, ctx, noInput, result.interactions);
+    toybox::Screen screen(frame, toybox::themeTokens());
+    tttui::ResultModel model;
+    tictactoe::start(model.game, tictactoe::Mode::Classic);
+    tictactoe::play(model.game, 0);
+    tictactoe::play(model.game, 3);
+    tictactoe::play(model.game, 1);
+    tictactoe::play(model.game, 4);
+    tictactoe::play(model.game, 2);
+    model.line[0] = 0;
+    model.line[1] = 1;
+    model.line[2] = 2;
+    tttui::buildResult(screen, model);
+    CHECK(!result.interactions.overflowed());
+    CHECK(bandRectOf(result.target).height == toybox::kHeaderHeight);
   }
 }
 
@@ -19358,6 +19430,7 @@ int main() {
   testReadingStatsWithoutAClockShowsOnlyHowToSetIt();
   testReadingStatsBooksPageThroughTheYear();
   testReadingStatsTitlesFitTheirBox();
+  tictactoeScreensClearTheChrome();
 
   std::printf("chrome probe: %d header renders measured, %d renders had no band\n", chromeScreensMeasured,
               chromeScreensSkipped);
