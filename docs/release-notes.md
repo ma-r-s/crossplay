@@ -21,6 +21,13 @@ Everything above the marker is written by hand.
 
 <!-- releases, newest first -->
 
+### 1.16.5
+
+- Wikipedia: CLEAR empties the recent articles. Thanks, squirrel1029284756
+- xkcd: the download shows what it is doing from the first second. Thanks, joshuacarmack
+- Sketchpad: a new app in Apps. Draw with your finger, undo and redo, and keep your drawings in a gallery. Thanks, sarefo
+- Instapaper: articles use your reader's font, size and margins, open where you left off, and can be archived straight from the list. Thanks, sarefo
+
 ### 1.16.4
 
 - More free memory: downloading books (OPDS), plugins, fonts and Instapaper articles works again on the X4 Pro, where it could stop with a memory error. Thanks, t0mg

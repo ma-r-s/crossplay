@@ -804,11 +804,16 @@ void XkcdActivity::runPackDownload() {
     snprintf(url, sizeof(url), "%s%s", kPackBase, part.file);
     snprintf(dest, sizeof(dest), "%s/%s.part", kDir, part.file);
 
+    // Named as it starts: the first two are under a megabyte, so a count would
+    // read "0 of 0 MB", and the comics take a while to reach their first step.
+    snprintf(noticeBody_, sizeof(noticeBody_), "Fetching %s. Back stops it.", part.label);
+    requestUpdateAndWait();
+
     size_t lastPainted = 0;
     const auto progress = [this, &part, &lastPainted, &homeAfterCancel](const size_t got, const size_t total) {
-      // Repaint every ~8MB: each paint is an e-ink refresh, and 140MB at
-      // finer steps would spend more time refreshing than downloading.
-      if (got - lastPainted >= 8u * 1024u * 1024u || (total > 0 && got == total)) {
+      // Every ~4MB: each paint is an e-ink refresh, and 140MB at finer steps
+      // would spend more time refreshing than downloading.
+      if (got - lastPainted >= 4u * 1024u * 1024u) {
         lastPainted = got;
         if (total > 0) {
           snprintf(noticeBody_, sizeof(noticeBody_), "Fetching %s: %u of %u MB. Back stops it.", part.label,
