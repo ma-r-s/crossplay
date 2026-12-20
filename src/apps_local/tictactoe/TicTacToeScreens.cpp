@@ -298,16 +298,13 @@ void buildMenu(toybox::Screen& screen, const MenuModel& model) {
   screen.target().fill(fui::makeRect(line.x, static_cast<int16_t>(line.bottom() + 6), line.width, toybox::kRule),
                        fui::Paint::solid(fui::Color::Black));
 
-  char playSub[40];
-  if (model.opponent == ttt::Opponent::Computer) {
-    std::snprintf(playSub, sizeof(playSub), "%s  -  %s", ttt::modeLabel(model.mode), ttt::levelLabel(model.level));
-  } else {
-    std::snprintf(playSub, sizeof(playSub), "%s  -  2 PLAYERS", ttt::modeLabel(model.mode));
-  }
-
+  // Keep row 0 strictly single-line (value instead of subtitle) so every row
+  // above PLAY NEARBY stays exactly kRowHeight tall and iconAtRowRight lands
+  // centered inside the PLAY NEARBY row.
   fui::ListItem rows[static_cast<int>(MenuRow::Count)] = {};
   rows[static_cast<int>(MenuRow::Play)].label = model.inProgress ? "RESUME" : "PLAY";
-  rows[static_cast<int>(MenuRow::Play)].subtitle = playSub;
+  rows[static_cast<int>(MenuRow::Play)].value =
+      model.opponent == ttt::Opponent::Computer ? ttt::levelLabel(model.level) : "2 PLAYERS";
   rows[static_cast<int>(MenuRow::Play)].actionValue = static_cast<int16_t>(MenuRow::Play);
 
   rows[static_cast<int>(MenuRow::PlayNearby)].label = "PLAY NEARBY";
@@ -421,6 +418,18 @@ void buildSettings(toybox::Screen& screen, const SettingsModel& model) {
   rows[static_cast<int>(SettingsRow::PlayAs)].enabled = vsCpu;
   rows[static_cast<int>(SettingsRow::PlayAs)].actionValue = static_cast<int16_t>(SettingsRow::PlayAs);
 
+  fui::ButtonProps done;
+  done.label = "DONE";
+  done.action = ActionDone;
+  screen.button(done, screen.takeBottom(toybox::kPillHeight, toybox::kGutter));
+
+  if (model.inProgress) {
+    fui::ButtonProps fresh;
+    fresh.label = "START NEW GAME";
+    fresh.action = ActionNewGame;
+    screen.button(fresh, screen.takeBottom(toybox::kPillHeight, toybox::kGutter));
+  }
+
   const int count = static_cast<int>(SettingsRow::Count);
   fui::ListProps list;
   list.items = rows;
@@ -440,13 +449,6 @@ void buildSettings(toybox::Screen& screen, const SettingsModel& model) {
   note.align = fui::TextAlign::Center;
   const fui::Rect noteRect = screen.takeTop(32, toybox::kGutter * 2);
   screen.target().text(noteRect, desc, note);
-
-  if (model.inProgress) {
-    fui::ButtonProps fresh;
-    fresh.label = "START NEW GAME";
-    fresh.action = ActionNewGame;
-    screen.button(fresh, screen.takeBottom(toybox::kPillHeight, toybox::kGutter));
-  }
 }
 
 void buildHowTo(toybox::Screen& screen, const HowToModel& model) {
