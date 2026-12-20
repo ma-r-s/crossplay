@@ -77,6 +77,11 @@ NEW_HEAD = re.compile(r"^#{1,4}\s*what is new\b.*$", re.I)
 
 # A sync's body carries the upstream commits its title only counts, one
 # `- `sha` subject` bullet each, per docs/workflow/upstream-sync.md step 5.
+# A bare version bump: "chore: crossplay 1.16.5", GitHub's " (#N)" after a
+# squash, or the "notes" commit ship.sh pushes after the merge. NOT any subject
+# that merely starts "chore: crossplay ": a release pull request that carries
+# real work is titled that way too, and skipping it dropped v1.16.4's EEGO line.
+CROSSPLAY_BUMP = re.compile(r"^chore: crossplay \d+\.\d+\.\d+( notes)?( \(#\d+\))?$")
 UPSTREAM_COMMIT = re.compile(r"^\s*[-*]\s+`([0-9a-f]{7,40})`\s+(\S.*?)\s*$")
 # The sync run's own title, fixed by that runbook's step 5. Anchored, and not
 # a substring search for "sync": this branch REPLACES a pull request's title
@@ -134,9 +139,7 @@ def merges_since(repo, tag, tip="HEAD"):
     rows = []
     for line in out.splitlines():
         sha, _, subject = line.partition("\x00")
-        if subject.startswith("chore: crossplay ") or subject.startswith(
-            "chore: emulator rebuilt"
-        ):
+        if CROSSPLAY_BUMP.match(subject) or subject.startswith("chore: emulator rebuilt"):
             continue
         rows.append((sha, subject))
     return rows
@@ -348,7 +351,7 @@ def branch_subject(repo, sha):
     if r.returncode != 0:
         return None
     for line in reversed(r.stdout.splitlines()):
-        if line.strip() and not line.startswith(("Merge ", "chore: emulator", "chore: crossplay")):
+        if line.strip() and not line.startswith(("Merge ", "chore: emulator")) and not CROSSPLAY_BUMP.match(line):
             return line.strip()
     return None
 
