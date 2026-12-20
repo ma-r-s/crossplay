@@ -41,6 +41,9 @@ class Library {
   // Reads the index once. Cheap and idempotent, so callers do not have to
   // remember whether they are the first.
   void load();
+  // Drops the in-memory article vector so internal DRAM is free during TLS
+  // sync calls; the next load() reads index.tsv back from the card.
+  void unload();
 
   std::vector<Article>& articles() { return articles_; }
   const std::vector<Article>& articles() const { return articles_; }

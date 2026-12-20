@@ -82,6 +82,12 @@ void Library::load() {
   LOG_INF(kTag, "queue: %d articles", static_cast<int>(articles_.size()));
 }
 
+void Library::unload() {
+  articles_.clear();
+  articles_.shrink_to_fit();
+  loaded_ = false;
+}
+
 Article* Library::find(const int64_t id) {
   for (Article& a : articles_) {
     if (a.id == id) return &a;

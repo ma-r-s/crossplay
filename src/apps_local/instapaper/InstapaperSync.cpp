@@ -4,10 +4,38 @@
 #include <Logging.h>
 #include <Utf8.h>
 
+#include <cstdio>
+#include <cstdlib>
+
+#if defined(BOARD_HAS_PSRAM) && !defined(SIMULATOR)
+#include <esp_heap_caps.h>
+#endif
+
 #include "../bridge/BridgeHttp.h"
 
 namespace instapaper {
 namespace {
+
+#if defined(BOARD_HAS_PSRAM) && !defined(SIMULATOR)
+class PsramJsonAllocator final : public ArduinoJson::Allocator {
+ public:
+  void* allocate(const size_t size) override {
+    return heap_caps_malloc_prefer(size, 2, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+  }
+  void deallocate(void* ptr) override { std::free(ptr); }
+  void* reallocate(void* ptr, const size_t newSize) override {
+    return heap_caps_realloc_prefer(ptr, newSize, 2, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT,
+                                    MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+  }
+};
+
+ArduinoJson::Allocator* jsonAllocator() {
+  static PsramJsonAllocator instance;
+  return &instance;
+}
+#else
+ArduinoJson::Allocator* jsonAllocator() { return ArduinoJson::detail::DefaultAllocator::instance(); }
+#endif
 
 constexpr bridge::Endpoint kEndpoint = {
     kBridgeHost,
@@ -95,34 +123,56 @@ void Sync::pairAbandon(const std::string& pollToken, const std::string& deviceTo
 bool Sync::syncStart(const BridgeState& state, const std::vector<Article>& have, const std::vector<int64_t>& archive,
                      std::string& jobId, std::string& message) {
   unpaired = false;
-  JsonDocument doc;
-  JsonArray haveArray = doc["have"].to<JsonArray>();
+  // Build the JSON payload directly into one pre-reserved buffer rather than
+  // keeping an ArduinoJson tree alive across the TLS call. On PSRAM boards
+  // one contiguous >4KB buffer lands in PSRAM instead of scattering dozens of
+  // small internal-DRAM chunks for large queues (100+ articles).
+  std::string body;
+  body.reserve(have.size() * 64 + archive.size() * 14 + 32);
+  body += "{\"have\":[";
+  bool first = true;
   for (const Article& a : have) {
-    JsonObject entry = haveArray.add<JsonObject>();
-    entry["id"] = a.id;
-    entry["hash"] = a.hash;
+    if (!first) body += ',';
+    first = false;
+    body += "{\"id\":";
+    body += std::to_string(static_cast<long long>(a.id));
+    body += ",\"hash\":\"";
+    body += sanitizeToken(a.hash);
+    body += '"';
     // Progress rides here or not at all. A zero timestamp means "I have no
     // opinion", which is what the bridge needs to hear rather than a
     // confident 0.0 that would roll back what the phone read.
     if (a.progress > 0.0f && a.progressAt > 0) {
-      entry["progress"] = a.progress;
-      entry["progressAt"] = a.progressAt;
+      const float clamped = a.progress > 1.0f ? 1.0f : a.progress;
+      char progBuf[16];
+      std::snprintf(progBuf, sizeof(progBuf), "%.4f", static_cast<double>(clamped));
+      body += ",\"progress\":";
+      body += progBuf;
+      body += ",\"progressAt\":";
+      body += std::to_string(a.progressAt);
     }
+    body += '}';
   }
-  JsonArray archiveArray = doc["archive"].to<JsonArray>();
-  for (const int64_t id : archive) archiveArray.add(id);
+  body += "],\"archive\":[";
+  first = true;
+  for (const int64_t id : archive) {
+    if (!first) body += ',';
+    first = false;
+    body += std::to_string(static_cast<long long>(id));
+  }
+  body += "]}";
 
-  std::string body;
-  serializeJson(doc, body);
   std::string response;
   const int status = request("POST", "/api/sync", state.token, body, response, message);
+  body.clear();
+  body.shrink_to_fit();
   if (status == 0) return false;
   if (refusedForToken(status, *this, message)) return false;
   if (status != 200) {
     if (!bridge::takeServerError(response, message)) message = "The service could not start a sync.";
     return false;
   }
-  JsonDocument answer;
+  JsonDocument answer(jsonAllocator());
   if (deserializeJson(answer, response) != DeserializationError::Ok || !answer["job"].is<const char*>()) {
     message = "The service answered something unexpected.";
     return false;
@@ -143,7 +193,7 @@ std::string Sync::syncStatus(const BridgeState& state, const std::string& jobId,
     if (!bridge::takeServerError(response, message)) message = "The service stopped answering about this sync.";
     return "error";
   }
-  JsonDocument doc;
+  JsonDocument doc(jsonAllocator());
   if (deserializeJson(doc, response) != DeserializationError::Ok || !doc["status"].is<const char*>()) {
     message = "The service answered something unexpected.";
     return "error";
