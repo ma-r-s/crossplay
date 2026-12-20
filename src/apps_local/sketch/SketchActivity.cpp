@@ -109,9 +109,8 @@ void SketchActivity::onEnter() {
     }
     if (!found) config_.activeId = sketchIds_[sketchCount_ - 1];
     loadSketch(config_.activeId);
-  } else if (!hadConfig &&
-             sketch::decodePackBitsIntoCanvas(sketch::kExampleSketchRle, sketch::kExampleSketchRleSize,
-                                              sketch::kExampleWidth, sketch::kExampleHeight, canvas_)) {
+  } else if (!hadConfig && sketch::decodePackBitsIntoCanvas(sketch::kExampleSketchRle, sketch::kExampleSketchRleSize,
+                                                            sketch::kExampleWidth, sketch::kExampleHeight, canvas_)) {
     // Seed the built-in example once on first launch; saving sketch.cfg ensures
     // deleting the example later leaves an empty canvas instead of re-seeding it.
     config_.activeId = 1;
