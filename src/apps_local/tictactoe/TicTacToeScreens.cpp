@@ -76,7 +76,7 @@ void drawMark(toybox::Screen& screen, const int16_t cx, const int16_t cy, const 
 
 // Draws a 3x3 board (Classic or Bolt) inside `box`.
 void drawSmallBoard(toybox::Screen& screen, const BoardBox& box, const uint8_t* cells, const int fadingIdx,
-                    const int lastCell, const int* winLine, const int16_t frameWeight) {
+                    const int* winLine, const int16_t frameWeight) {
   const int16_t cell = static_cast<int16_t>(box.size / 3);
   const int16_t gridSize = static_cast<int16_t>(cell * 3);
 
@@ -108,13 +108,6 @@ void drawSmallBoard(toybox::Screen& screen, const BoardBox& box, const uint8_t* 
     const uint8_t mark = cells != nullptr ? cells[idx] : ttt::kEmpty;
     const bool isFading = (idx == fadingIdx && mark != ttt::kEmpty);
     drawMark(screen, cx, cy, cell, mark, isFading, fui::Paint::solid(fui::Color::White));
-
-    // Corner dot on the last played cell during play (suppressed on result).
-    if (winLine == nullptr && idx == lastCell && mark != ttt::kEmpty && cell >= 64) {
-      const int16_t r = static_cast<int16_t>(cell >= 96 ? 6 : 4);
-      toybox::disc(screen, static_cast<int16_t>(x + cell - r - 8), static_cast<int16_t>(y + r + 8), r,
-                   fui::Color::Black);
-    }
   }
 
   if (winLine != nullptr && winLine[0] >= 0 && winLine[2] >= 0) {
@@ -354,7 +347,7 @@ void buildMenu(toybox::Screen& screen, const MenuModel& model) {
       drawUltimateBoard(screen, mini, model.boardCells, model.boardMacro, ttt::kAnyBoard, false, ttt::kNoCell, markLine,
                         kMiniFrame);
     } else {
-      drawSmallBoard(screen, mini, model.boardCells, ttt::kNoCell, ttt::kNoCell, markLine, kMiniFrame);
+      drawSmallBoard(screen, mini, model.boardCells, ttt::kNoCell, markLine, kMiniFrame);
     }
   } else {
     // Decorative starter preview showing the shape of the selected mode.
@@ -375,7 +368,7 @@ void buildMenu(toybox::Screen& screen, const MenuModel& model) {
         sampleCells[2] = ttt::kX;
         sampleCells[6] = ttt::kO;
       }
-      drawSmallBoard(screen, mini, sampleCells, fade, ttt::kNoCell, nullptr, kMiniFrame);
+      drawSmallBoard(screen, mini, sampleCells, fade, nullptr, kMiniFrame);
     }
   }
 
@@ -475,14 +468,14 @@ void buildHowTo(toybox::Screen& screen, const HowToModel& model) {
     const uint8_t cells[ttt::kSmallCells] = {ttt::kX, ttt::kO, ttt::kEmpty, ttt::kEmpty, ttt::kX,
                                              ttt::kO, ttt::kEmpty, ttt::kEmpty, ttt::kX};
     const int win[3] = {0, 4, 8};
-    drawSmallBoard(screen, diagram, cells, ttt::kNoCell, ttt::kNoCell, win, 6);
+    drawSmallBoard(screen, diagram, cells, ttt::kNoCell, win, 6);
   } else if (page == 1) {
     heading = "BOLT (3-PIECE)";
     line1 = "EACH PLAYER KEEPS AT MOST 3 MARKS ON BOARD.";
     line2 = "YOUR 4TH MOVE REMOVES THE FADED OLDEST MARK.";
     const uint8_t cells[ttt::kSmallCells] = {ttt::kX, ttt::kO, ttt::kX, ttt::kEmpty, ttt::kO,
                                              ttt::kEmpty, ttt::kX, ttt::kO, ttt::kEmpty};
-    drawSmallBoard(screen, diagram, cells, 0, 6, nullptr, 6);
+    drawSmallBoard(screen, diagram, cells, 0, nullptr, 6);
   } else {
     heading = "ULTIMATE (9X9)";
     line1 = "YOUR CELL SENDS THEM TO THAT MINI-BOARD.";
@@ -564,7 +557,7 @@ void buildBoard(toybox::Screen& screen, const BoardModel& model) {
                       model.game.lastCell, nullptr, toybox::kBoardFrame);
   } else {
     const int fading = ttt::fadingCell(model.game, model.game.turn);
-    drawSmallBoard(screen, box, model.game.cells, fading, model.game.lastCell, nullptr, toybox::kBoardFrame);
+    drawSmallBoard(screen, box, model.game.cells, fading, nullptr, toybox::kBoardFrame);
   }
 }
 
@@ -621,7 +614,7 @@ void buildResult(toybox::Screen& screen, const ResultModel& model) {
     drawUltimateBoard(screen, centered, model.game.cells, model.game.macro, ttt::kAnyBoard, false, ttt::kNoCell,
                       winLine, toybox::kBoardFrame);
   } else {
-    drawSmallBoard(screen, centered, model.game.cells, ttt::kNoCell, ttt::kNoCell, winLine, toybox::kBoardFrame);
+    drawSmallBoard(screen, centered, model.game.cells, ttt::kNoCell, winLine, toybox::kBoardFrame);
   }
 }
 
