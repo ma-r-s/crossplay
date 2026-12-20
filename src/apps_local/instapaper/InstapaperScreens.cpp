@@ -20,8 +20,8 @@ constexpr int kFooterHeight = toybox::kPillHeight;
 constexpr int16_t kQueueArchiveSide = 48;
 constexpr int16_t kQueueArchiveGap = toybox::kGutter;
 constexpr int16_t kQueueArchiveCol = kQueueArchiveSide + kQueueArchiveGap;
-constexpr int16_t kReaderStripHeight = 44;
-constexpr int16_t kReaderStripGap = 8;
+constexpr int16_t kReaderStripHeight = 40;
+constexpr int16_t kReaderStripGap = 4;
 
 const char* fitButtonLabel(const fui::DrawTarget& target, const fui::TextStyle& style, const int16_t buttonWidth,
                            const char* fullLabel, const char* shortLabel) {
@@ -459,7 +459,7 @@ void buildReaderChrome(toybox::Screen& screen, const ReaderModel& model) {
     screen.target().fill(fui::makeRect(0, stripY, device.width, toybox::kHairline),
                          fui::Paint::solid(fui::Color::Black));
 
-    const int16_t btnTopGap = 5;
+    const int16_t btnTopGap = 3;
     const int16_t btnBottomGap = 3;
     const int16_t btnY = static_cast<int16_t>(stripY + btnTopGap);
     const int16_t btnH = static_cast<int16_t>(kReaderStripHeight - btnTopGap - btnBottomGap);

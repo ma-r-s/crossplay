@@ -180,9 +180,9 @@ std::vector<const Article*> visible(const std::vector<Article>& articles);
 // the header band cannot drift apart -- and so all of it is testable here
 // rather than only inside a render pass.
 
-// The furthest the viewport top can go. The last page overlaps the one before
-// it rather than running off the end, which is why it is not a multiple of
-// `visibleLines` and why every function below has to know that.
+// The start line of the last page. Pages do not overlap: when the article's
+// line count is not a multiple of `visibleLines`, the final page shows only
+// the remaining lines rather than repeating lines from the penultimate page.
 uint32_t maxTopLine(uint32_t visibleLines, uint32_t lineCount);
 
 // Where a page turn lands. `delta` is pages, positive forward.
@@ -213,10 +213,9 @@ struct Pages {
 };
 
 // The header band's label. `page` is derived from where the viewport IS, not
-// from how many turns it took: the final position is clamped to maxTopLine()
-// and so is not a multiple of the span, and plain division lands one page
-// early there -- which is how the last page of a three-page article printed
-// "2 / 3" and 3/3 was never seen at all.
+// from how many turns it took: a resumed position near the end may not sit on
+// a page boundary, so reaching the last visible line always reports the final
+// page rather than landing one page early on plain division.
 Pages pagesFor(uint32_t topLine, uint32_t visibleLines, uint32_t lineCount);
 
 }  // namespace instapaper

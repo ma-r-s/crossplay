@@ -481,18 +481,23 @@ void testVisibleHidesPendingArchives() {
 
 // --- The pager -------------------------------------------------------------
 //
-// Numbers chosen so the last page OVERLAPS: 36 lines in a 17-line viewport is
-// three pages whose tops are 0, 17 and 19, and 19 is not a multiple of 17.
-// That overlap is the whole bug -- dividing by the span put the last page at
-// 19/17+1 = 2, so a three-page article ended on "2 / 3" and 3/3 could not be
-// reached from anywhere.
+// Numbers chosen so the last page is partial: 36 lines in a 17-line viewport
+// is three non-overlapping pages whose tops are 0, 17 and 34 (the final page
+// shows only the 2 remaining lines rather than repeating 15 lines from page 2).
 
 void testTheLastPageIsTheLastPage() {
   CHECK(instapaper::pagesFor(0, 17, 36).count == 3);
   CHECK(instapaper::pagesFor(0, 17, 36).page == 1);
   CHECK(instapaper::pagesFor(17, 17, 36).page == 2);
-  // The clamped final position, which is where a second page turn lands.
-  CHECK(instapaper::maxTopLine(17, 36) == 19);
+  // The non-overlapping final page starts on the first line not shown on page 2.
+  CHECK(instapaper::maxTopLine(17, 36) == 34);
+  CHECK(instapaper::maxTopLine(17, 34) == 17);
+  CHECK(instapaper::maxTopLine(17, 17) == 0);
+  CHECK(instapaper::maxTopLine(17, 10) == 0);
+  CHECK(instapaper::pagesFor(34, 17, 36).page == 3);
+  CHECK(instapaper::pagesFor(34, 17, 36).count == 3);
+  // A resumed position past the penultimate page boundary still reports the
+  // final page once the last line is visible.
   CHECK(instapaper::pagesFor(19, 17, 36).page == 3);
   CHECK(instapaper::pagesFor(19, 17, 36).count == 3);
 }
@@ -514,8 +519,8 @@ void testThePagerSurvivesNothingToShow() {
   CHECK(instapaper::pagesFor(0, 0, 40).count == 1);
 }
 
-// Every page turn must be reachable and the last one must stop, or paging past
-// the end reads as a frozen panel.
+// Every page turn advances by a full viewport with no overlap on the last
+// page, stops cleanly at the end, and walks back symmetrically.
 void testPagingWalksToTheEndAndStops() {
   const uint32_t span = 17;
   const uint32_t lines = 36;
@@ -523,20 +528,28 @@ void testPagingWalksToTheEndAndStops() {
   top = instapaper::turnedTopLine(top, span, lines, 1);
   CHECK(top == 17);
   top = instapaper::turnedTopLine(top, span, lines, 1);
-  CHECK(top == 19);
+  CHECK(top == 34);
   top = instapaper::turnedTopLine(top, span, lines, 1);
-  CHECK(top == 19);
+  CHECK(top == 34);
   top = instapaper::turnedTopLine(top, span, lines, -1);
-  CHECK(top == 2);
-  top = instapaper::turnedTopLine(top, span, lines, -1);
-  CHECK(top == 0);
+  CHECK(top == 17);
   top = instapaper::turnedTopLine(top, span, lines, -1);
   CHECK(top == 0);
+  top = instapaper::turnedTopLine(top, span, lines, -1);
+  CHECK(top == 0);
+
+  // Resuming mid-page still advances to only unseen lines and stops once the
+  // last line is already visible.
+  CHECK(instapaper::turnedTopLine(18, span, lines, 1) == 35);
+  CHECK(instapaper::turnedTopLine(35, span, lines, 1) == 35);
+  CHECK(instapaper::turnedTopLine(35, span, lines, -1) == 18);
+  CHECK(instapaper::turnedTopLine(20, span, lines, 1) == 20);
 }
 
 // Reaching the end is 1.0, not "the top of the last page over the length" --
-// which for somebody who just read the last word would report about 53%.
+// which for somebody who just read the last word would report less than 100%.
 void testProgressCountsTheEndAsFinished() {
+  CHECK(instapaper::progressFor(34, 17, 36) == 1.0f);
   CHECK(instapaper::progressFor(19, 17, 36) == 1.0f);
   CHECK(instapaper::progressFor(0, 17, 10) == 1.0f);
   const float middle = instapaper::progressFor(17, 17, 36);
@@ -548,14 +561,14 @@ void testProgressCountsTheEndAsFinished() {
 // the page it was left on. It used to reopen at the top, and nothing on the
 // screen said why that one behaved differently.
 void testAFinishedArticleReopensAtItsEnd() {
-  CHECK(instapaper::topLineFor(1.0f, 17, 36) == 19);
+  CHECK(instapaper::topLineFor(1.0f, 17, 36) == 34);
   CHECK(instapaper::topLineFor(0.0f, 17, 36) == 0);
   // Leaving a page and reopening lands on the same line, which is the only
   // reason a position may be stored as a fraction at all.
   CHECK(instapaper::topLineFor(instapaper::progressFor(17, 17, 36), 17, 36) == 17);
   // Anything past the end is clamped rather than trusted: the value comes off
   // the card and off the wire.
-  CHECK(instapaper::topLineFor(2.0f, 17, 36) == 19);
+  CHECK(instapaper::topLineFor(2.0f, 17, 36) == 34);
   CHECK(instapaper::topLineFor(1.0f, 17, 10) == 0);
 }
 
