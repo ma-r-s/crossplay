@@ -23,8 +23,7 @@ Everything above the marker is written by hand.
 
 ### 1.16.4
 
-- Reclaim ~74 KB of static internal DRAM and route wolfSSL to PSRAM on S3 (#364)
-- EEGO A4: darker blacks and less ghosting. To let the reader tune its own screen, put it to sleep three times while it is plugged in.
+- More free memory: downloading books (OPDS), plugins, fonts and Instapaper articles works again on the X4 Pro, where it could stop with a memory error. Thanks, t0mg
 
 ### 1.16.3
 
