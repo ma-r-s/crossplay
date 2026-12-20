@@ -1,5 +1,6 @@
 #include <cstdio>
 #include <cstdlib>
+#include <initializer_list>
 
 #include "TicTacToeBrain.h"
 #include "TicTacToeCore.h"
