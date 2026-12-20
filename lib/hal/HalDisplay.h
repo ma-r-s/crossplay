@@ -83,6 +83,9 @@ class HalDisplay {
   void deepSleep();
   // Power the panel down between frames, keeping its image; the next paint wakes it.
   void controllerIdle();
+  // Measures and records the panel's VCOM_DC where the driver supports it (see
+  // FreeInkDisplay::refreshVcom). Disturbs the image: redraw afterwards.
+  void refreshVcom() { einkDisplay.refreshVcom(); }
 
   // Access to frame buffer
   uint8_t* getFrameBuffer() const;
