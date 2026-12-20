@@ -169,7 +169,8 @@ the loudest thing on the page (dimmed, and not a target, before anything has
 been opened: "Open any article and it waits here."); RANDOM ARTICLE, an
 outlined bar, because a random article is half the joy of Wikipedia and it
 costs one lookup; and RECENT, the trail of the last articles opened, as many
-as fit above the count line, never the one CONTINUE already names. The state
+as fit above the count line, never the one CONTINUE already names. CLEAR at
+the right of its caption empties it and leaves CONTINUE alone. The state
 keeps ten. The last line says how many articles are on the card and the
 date of the snapshot, in the app's own caps. This arrangement was chosen
 from three rendered ones (below, "After the second critic").
