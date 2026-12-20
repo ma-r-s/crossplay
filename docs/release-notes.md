@@ -21,6 +21,13 @@ Everything above the marker is written by hand.
 
 <!-- releases, newest first -->
 
+### 1.16.5
+
+- Add freehand Sketchpad app with BMP gallery (#375)
+- Inherit reader settings, fix reading position resume, and upgrade reader/queue UX (#369)
+- Wikipedia: CLEAR empties the recent articles. Thanks, squirrel1029284756
+- xkcd: the download shows what it is doing from the first second. Thanks, joshuacarmack
+
 ### 1.16.4
 
 - More free memory: downloading books (OPDS), plugins, fonts and Instapaper articles works again on the X4 Pro, where it could stop with a memory error. Thanks, t0mg
