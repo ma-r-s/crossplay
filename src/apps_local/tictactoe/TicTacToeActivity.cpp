@@ -172,7 +172,14 @@ void TicTacToeActivity::recordResult() {
   const bool shared = !inMatch() && opponent == ttt::Opponent::Human;
   const bool won = (seat == ttt::kX && game.outcome == ttt::Outcome::XWins) ||
                    (seat == ttt::kO && game.outcome == ttt::Outcome::OWins);
-  if (!shared) {
+  if (shared) {
+    if (game.outcome == ttt::Outcome::XWins)
+      lastOutcome = 3;
+    else if (game.outcome == ttt::Outcome::OWins)
+      lastOutcome = 4;
+    else
+      lastOutcome = 2;
+  } else {
     lastOutcome = 2;
     if (game.outcome != ttt::Outcome::Draw) lastOutcome = won ? 0 : 1;
     if (game.outcome == ttt::Outcome::Draw)

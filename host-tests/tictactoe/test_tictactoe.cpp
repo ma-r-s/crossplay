@@ -153,6 +153,15 @@ void testSaveRoundTripAndRejection() {
 
   tttsave::Save bad{};
   check(!tttsave::unpack("BOGUS", bad), "corrupt save rejected");
+
+  // 2-player outcomes (3 = X won, 4 = O won) round-trip cleanly.
+  for (const int outcome : {3, 4}) {
+    s.lastOutcome = outcome;
+    s.inProgress = false;
+    check(tttsave::pack(s, buf, sizeof(buf)) > 0, "2p outcome save packed");
+    tttsave::Save loaded2p{};
+    check(tttsave::unpack(buf, loaded2p) && loaded2p.lastOutcome == outcome, "2p outcome round-tripped");
+  }
 }
 
 void testFlowBack() {

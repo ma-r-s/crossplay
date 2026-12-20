@@ -25,7 +25,7 @@ struct Save {
   uint8_t playAs = tictactoe::kX;
 
   bool hasHistory = false;
-  // 0 won, 1 lost, 2 draw.
+  // 0 won, 1 lost, 2 draw, 3 X won (2P), 4 O won (2P).
   int lastOutcome = 2;
   tictactoe::Mode lastMode = tictactoe::Mode::Classic;
   uint8_t lastCells[tictactoe::kUltimateCells] = {};
@@ -159,7 +159,7 @@ inline bool unpack(const char* text, Save& out) {
   if (playAsInt != tictactoe::kX && playAsInt != tictactoe::kO) return false;
   if (lastModeInt < 0 || lastModeInt > 2) return false;
   if (gModeInt < 0 || gModeInt > 2) return false;
-  if (parsed.lastOutcome < 0 || parsed.lastOutcome > 2) return false;
+  if (parsed.lastOutcome < 0 || parsed.lastOutcome > 4) return false;
   if (seatInt != tictactoe::kX && seatInt != tictactoe::kO) return false;
 
   parsed.mode = static_cast<tictactoe::Mode>(modeInt);

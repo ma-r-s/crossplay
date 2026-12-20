@@ -376,8 +376,21 @@ void buildMenu(toybox::Screen& screen, const MenuModel& model) {
   if (model.inProgress) {
     caption = "GAME IN PROGRESS";
   } else if (model.hasHistory) {
-    caption = model.lastOutcome == 0 ? "LAST GAME: YOU WON"
-                                     : (model.lastOutcome == 1 ? "LAST GAME: THEY WON" : "LAST GAME: A DRAW");
+    if (model.lastOutcome == 0) {
+      caption = "LAST GAME: YOU WON";
+    } else if (model.lastOutcome == 1) {
+      caption = "LAST GAME: THEY WON";
+    } else if (model.lastOutcome == 3) {
+      caption = "LAST GAME: X WON";
+    } else if (model.lastOutcome == 4) {
+      caption = "LAST GAME: O WON";
+    } else if (model.lastLine != nullptr && model.lastLine[0] >= 0 && model.lastLine[0] < ttt::kSmallCells) {
+      const uint8_t* grid = model.boardMode == ttt::Mode::Ultimate ? model.boardMacro : model.boardCells;
+      const uint8_t winner = grid != nullptr ? grid[model.lastLine[0]] : ttt::kEmpty;
+      caption = winner == ttt::kX ? "LAST GAME: X WON" : (winner == ttt::kO ? "LAST GAME: O WON" : "LAST GAME: A DRAW");
+    } else {
+      caption = "LAST GAME: A DRAW";
+    }
   }
   fui::TextStyle cap;
   cap.font = toybox::kTileFont;
