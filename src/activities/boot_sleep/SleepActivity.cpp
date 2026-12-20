@@ -42,6 +42,14 @@ constexpr auto kSleepClean = HalDisplay::FULL_REFRESH;
 constexpr auto kSleepClean = HalDisplay::HALF_REFRESH;
 #endif
 
+// Takes about 9 s and lightens dark areas, so it runs under the sleep popup,
+// before the sleep image is drawn, and only on USB power.
+void measurePanelVoltage() {
+#if FREEINK_DEVICE_EEGO_A4 && !defined(SIMULATOR)
+  if (gpio.isUsbConnected()) display.refreshVcom();
+#endif
+}
+
 // The absolute gray paint has no base pass. On Metalio the prior screen shows
 // through it after the panel sits unpowered, so clean with 0xF7 first.
 void cleanBeforeAbsoluteGray(GfxRenderer& renderer) {
@@ -722,6 +730,7 @@ void SleepActivity::onEnter() {
     if (APP_STATE.lastSleepFromReader) {
       renderer.setOrientation(GfxRenderer::Orientation::Portrait);
     }
+    measurePanelVoltage();
     releaseSdFontCachesForDecode(renderer);
     if (sleepScreen == CrossPointSettings::SLEEP_SCREEN_MODE::COVER_TRANSPARENT) {
       return renderCoverSleepScreen();
@@ -737,6 +746,7 @@ void SleepActivity::onEnter() {
   } else {
     GUI.drawPopup(renderer, tr(STR_ENTERING_SLEEP));
   }
+  measurePanelVoltage();
 
   // Every mode below replaces the whole screen. One clean straight to the new
   // image leaves the old screen visible, so clean to white first (BLANK is that clean).

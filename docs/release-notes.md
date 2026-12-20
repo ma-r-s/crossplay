@@ -21,6 +21,10 @@ Everything above the marker is written by hand.
 
 <!-- releases, newest first -->
 
+### 1.16.4
+
+- More free memory: downloading books (OPDS), plugins, fonts and Instapaper articles works again on the X4 Pro, where it could stop with a memory error. Thanks, t0mg
+
 ### 1.16.3
 
 - Sign: a new app in Apps. BUSY, MEETING, AWAY or your own words, full screen for your desk or door. Thanks, michikrug
