@@ -420,6 +420,17 @@ else
   while IFS= read -r line; do echo "      $line"; done <<< "$release_out"
 fi
 
+# Word of mouth's photos are one row that moves by itself (card #824): the
+# loop arithmetic in said.js and the stylesheet keeping the row a single row.
+if said_out="$(node "$HERE/said_fn.js" "$ROOT" 2>&1)"; then
+  ok
+  n_fail="$(printf '%s\n' "$said_out" | grep -c '^  FAIL' || true)"
+  [ "$n_fail" -eq 0 ] && ok || { while IFS= read -r line; do bad "said_fn: $line"; done < <(printf '%s\n' "$said_out" | grep '^  FAIL'); }
+else
+  bad "said_fn.js could not run, so the Word of mouth row went unchecked:"
+  while IFS= read -r line; do echo "      $line"; done <<< "$said_out"
+fi
+
 # A failed install is a card only when the failure is the page's, not the
 # person's (cards 153 and 157 were a closed port picker and a silent cable).
 # The decision function is lifted from install.js and run under node.

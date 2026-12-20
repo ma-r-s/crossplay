@@ -119,4 +119,7 @@ class ToyBattleActivity final : public linkplay::LinkActivity {
   // dealt", which is a different thing from "the game is over".
   bool dealt = false;
   mutable char headline[48] = {};
+  // Scratch interaction table for drawLinkArt() so link chrome keeps its own
+  // hit table intact while staying off the stack and out of static .bss.
+  toybox::Interactions linkArtScratch;
 };

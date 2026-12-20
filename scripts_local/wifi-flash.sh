@@ -56,16 +56,16 @@ done
 # release without a cable. It is one-way, so it says so out loud.
 FAREWELL=0
 case "$ENV_NAME_FW" in
-  x4pro|sticky|papermono) ;;
+  x4pro|sticky|papermono|eego_a4) ;;
   # The device answers a Wi-Fi flash with "no OTA partition" (updateSlot()):
   # its one app slot is the one running. Said here, before anything uploads.
   picco|gh_release_picco)
      echo "error: the BOOX Picco has one app slot and cannot flash itself over Wi-Fi." >&2
      echo "       It takes its app slot over USB: docs/install.md, BOOX Picco." >&2
      exit 2 ;;
-  gh_release_x4pro|gh_release_sticky|gh_release_papermono)
+  gh_release_x4pro|gh_release_sticky|gh_release_papermono|gh_release_eego_a4)
     FAREWELL=1 ;;
-  *) echo "error: --env must be x4pro, sticky, papermono, gh_release_x4pro, gh_release_sticky or gh_release_papermono" >&2
+  *) echo "error: --env must be x4pro, sticky, papermono, eego_a4, gh_release_x4pro, gh_release_sticky, gh_release_papermono or gh_release_eego_a4" >&2
      echo "       (got '$ENV_NAME_FW')" >&2
      exit 2 ;;
 esac

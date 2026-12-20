@@ -11,7 +11,7 @@
 #
 # None of those four builds was new work. `check.sh --committed` already clones
 # the committed tree detached into TMPDIR, inits submodules, and builds
-# `gh_release_x4pro`, `gh_release_sticky`, `gh_release_papermono` and `gh_release_picco` against the shared object cache --
+# `gh_release_x4pro`, `gh_release_sticky`, `gh_release_papermono`, `gh_release_eego_a4` and `gh_release_picco` against the shared object cache --
 # the exact two envs crossplay-release.yml recompiled forty minutes later. The
 # binary a user installs already existed on this disk and was thrown away.
 #
@@ -576,7 +576,7 @@ fi
 
 # THE TAG IS PUSHED AFTER PACKAGING, down in `publish`. It used to be
 # pushed here, which put it before every check that can still refuse: the
-# sixteen-file handover, the magic numbers, and the probe that reads the
+# twenty-file handover, the magic numbers, and the probe that reads the
 # version out of the firmware. A packaging failure then left a pushed tag
 # with no release against it -- a version in the history that never shipped,
 # and a delete-and-retag to clear. Nothing between here and there moves HEAD,
@@ -596,7 +596,7 @@ step "package"
 DIST="$REPO/dist"
 run "rm -rf '$DIST' && mkdir -p '$DIST'"
 
-for env_name in gh_release_x4pro gh_release_sticky gh_release_papermono gh_release_picco; do
+for env_name in gh_release_x4pro gh_release_sticky gh_release_papermono gh_release_eego_a4 gh_release_picco; do
   for f in firmware.bin firmware.elf partitions.bin bootloader.bin; do
     if [ "$DRY" = 0 ] && [ ! -f "$IMAGES/$env_name/$f" ]; then
       die "$IMAGES/$env_name/$f is missing. The gate reported success and handed over an incomplete set, which is how v1.12.14 and v1.12.15 shipped without a bootloader."
@@ -647,6 +647,18 @@ run "'$PIO_PY' '$ESPTOOL' --chip esp32s3 merge-bin --format raw \
 run "cp $IMAGES/gh_release_papermono/firmware.bin '$DIST/firmware-papermono.bin'"
 run "cp $IMAGES/gh_release_papermono/firmware.elf '$DIST/crossplay-$TAG-papermono.elf'"
 
+# The EEGO Reader A4 (card #829, GitHub #360) installs like the PaperMono: this
+# fork's own table, so a merged image for a first install and
+# firmware-eego_a4.bin, its CROSSPOINT_RELEASE_ASSET, for updates.
+run "'$PIO_PY' '$ESPTOOL' --chip esp32s3 merge-bin --format raw \
+    -o '$DIST/crossplay-$TAG-eego_a4-full.bin' \
+    -fm keep -fs keep -ff keep \
+    0x0     $IMAGES/gh_release_eego_a4/bootloader.bin \
+    0x8000  $IMAGES/gh_release_eego_a4/partitions.bin \
+    0x10000 $IMAGES/gh_release_eego_a4/firmware.bin"
+run "cp $IMAGES/gh_release_eego_a4/firmware.bin '$DIST/firmware-eego_a4.bin'"
+run "cp $IMAGES/gh_release_eego_a4/firmware.elf '$DIST/crossplay-$TAG-eego_a4.elf'"
+
 # The BOOX Picco gets its app image and NOTHING MERGED, deliberately. It keeps
 # its maker's partition table (partitions_picco.csv: one app slot at 0xE0000
 # beside a `safeboot` recovery partition), and a -full.bin would carry this
@@ -664,7 +676,7 @@ run "cp $IMAGES/gh_release_picco/firmware.elf '$DIST/crossplay-$TAG-picco.elf'"
 # magic numbers rather than trust an exit code.
 if [ "$DRY" = 0 ]; then
   fail=0
-  for full in "$DIST/crossplay-$TAG-x4pro-full.bin" "$DIST/crossplay-$TAG-sticky-full.bin" "$DIST/crossplay-$TAG-papermono-full.bin"; do
+  for full in "$DIST/crossplay-$TAG-x4pro-full.bin" "$DIST/crossplay-$TAG-sticky-full.bin" "$DIST/crossplay-$TAG-papermono-full.bin" "$DIST/crossplay-$TAG-eego_a4-full.bin"; do
     for probe in "0:e903:bootloader" "32768:aa50:partition table" "65536:e907:app"; do
       off="${probe%%:*}"; rest="${probe#*:}"; want="${rest%%:*}"; what="${rest#*:}"
       got="$(dd if="$full" bs=1 skip="$off" count=2 2>/dev/null | xxd -p)"
@@ -705,7 +717,7 @@ if [ "$DRY" = 0 ]; then
   # The string is the User-Agent that BridgeHttp.cpp and StudySync.cpp build
   # from CROSSPOINT_VERSION, so it is in every release image by construction
   # and is not a debug line a LOG_LEVEL could compile out.
-  for _img in "$DIST/firmware.bin" "$DIST/firmware-sticky.bin" "$DIST/firmware-papermono.bin" "$DIST/firmware-picco.bin"; do
+  for _img in "$DIST/firmware.bin" "$DIST/firmware-sticky.bin" "$DIST/firmware-papermono.bin" "$DIST/firmware-eego_a4.bin" "$DIST/firmware-picco.bin"; do
     # READ THE WHOLE STREAM, and do not reach for `grep -q` here.
     #
     # `strings -a "$_img" | grep -qxF ...` is the obvious spelling and it is
@@ -745,7 +757,7 @@ fi
 step "publish"
 
 # Everything that can refuse has refused by now: the handover matched HEAD,
-# all sixteen files were present, the magic numbers checked out, and every
+# all twenty files were present, the magic numbers checked out, and every
 # image reported $NEXT. This is the first irreversible step.
 run "git tag '$TAG'"
 run "git push -q origin '$TAG'"

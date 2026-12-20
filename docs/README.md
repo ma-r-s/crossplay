@@ -155,3 +155,7 @@ build environments, installation assets and device verification steps.
 [BOOX Picco support](picco.md) documents the experimental Picco: why it gets
 only its app slot, what each install and update path does with it, what its
 apps see, and everything that still needs a Picco in hand.
+
+[EEGO Reader A4 support](eego.md) documents the experimental EEGO A4 and A4
+Lite: the 552x768 panel the games lay out on, the release assets, the stock
+firmware backup, and what a first owner should check.

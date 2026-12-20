@@ -5,7 +5,8 @@ everybody wants. This file is the rest: installing by hand, updating a device
 you already flashed, and reflashing with no cable at all.
 
 Everything here is for the **Xteink X4 Pro**, **Seeed reTerminal Sticky**,
-**M5Stack PaperMono / PaperMono-Lite** and, where it says so, the **BOOX Picco**.
+**M5Stack PaperMono / PaperMono-Lite** and, where it says so, the **BOOX Picco**
+and the **EEGO Reader A4 / A4 Lite**.
 All are ESP32-S3. The plain X4 and the X3 are
 ESP32-C3, these binaries are not for them, and flashing one there is a
 cross-chip flash. Install [CrossPoint](https://crosspointreader.com/) on those
@@ -49,6 +50,20 @@ the red LED flashes, then release it. If it does not restart after flashing, dou
 it off, then press it once to start. PaperMono and Lite use the same image; the Lite omits NFC and LoRa,
 which CrossPlay does not use. See [PaperMono support](papermono.md) for build and
 hardware verification details.
+
+### EEGO Reader A4 / A4 Lite
+
+Experimental, and untested on hardware by anyone working on CrossPlay; see
+[EEGO Reader A4 support](eego.md). Back up the reader's own firmware once and
+keep the file, since it is the only way back to the maker's software:
+
+```bash
+esptool.py --chip esp32s3 --baud 921600 read_flash 0x0 0x1000000 eego-a4-stock.bin
+esptool.py --chip esp32s3 --baud 921600 write_flash 0x0 crossplay-<version>-eego_a4-full.bin
+```
+
+Both models take the same image. After that it updates like the X4 Pro, from
+`firmware-eego_a4.bin`, as in [Updating an install you already have](#updating-an-install-you-already-have).
 
 ### BOOX Picco
 

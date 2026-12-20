@@ -153,4 +153,9 @@ class XkcdActivity final : public Activity {
 
   toybox::Interactions interactions_{};
   bool interactionsReady_ = false;
+  // Band blit buffer (kBandRows * kMaxStride = 7008 B, lands in PSRAM on S3)
+  // and gap-flag scratch, allocated in onEnter() and released in onExit() so
+  // xkcd holds no static internal DRAM while closed.
+  std::unique_ptr<uint8_t[]> band_;
+  std::unique_ptr<uint8_t[]> gapFlags_;
 };
