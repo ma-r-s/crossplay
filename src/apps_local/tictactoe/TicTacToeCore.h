@@ -86,9 +86,7 @@ constexpr int kLines[8][3] = {
 
 inline uint8_t other(const uint8_t side) { return side == kX ? kO : kX; }
 
-inline bool validMode(const Mode mode) {
-  return mode == Mode::Classic || mode == Mode::Bolt || mode == Mode::Ultimate;
-}
+inline bool validMode(const Mode mode) { return mode == Mode::Classic || mode == Mode::Bolt || mode == Mode::Ultimate; }
 
 inline Mode nextMode(const Mode mode) {
   switch (mode) {

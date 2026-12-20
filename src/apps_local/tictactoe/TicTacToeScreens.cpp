@@ -65,8 +65,7 @@ void drawMark(toybox::Screen& screen, const int16_t cx, const int16_t cy, const 
   const int16_t pad = static_cast<int16_t>(cellSize >= 96 ? cellSize / 5 : (cellSize >= 36 ? cellSize / 4 : 4));
   const int16_t half = static_cast<int16_t>(cellSize / 2 - pad);
   if (half < 3) return;
-  const int16_t weight =
-      static_cast<int16_t>(cellSize >= 96 ? 11 : (cellSize >= 60 ? 7 : (cellSize >= 36 ? 5 : 3)));
+  const int16_t weight = static_cast<int16_t>(cellSize >= 96 ? 11 : (cellSize >= 60 ? 7 : (cellSize >= 36 ? 5 : 3)));
   if (side == ttt::kX) {
     drawMarkX(screen, cx, cy, half, weight, ink);
   } else {
@@ -80,21 +79,18 @@ void drawSmallBoard(toybox::Screen& screen, const BoardBox& box, const uint8_t* 
   const int16_t cell = static_cast<int16_t>(box.size / 3);
   const int16_t gridSize = static_cast<int16_t>(cell * 3);
 
-  screen.target().stroke(fui::makeRect(static_cast<int16_t>(box.left - frameWeight),
-                                       static_cast<int16_t>(box.top - frameWeight),
-                                       static_cast<int16_t>(gridSize + frameWeight * 2),
-                                       static_cast<int16_t>(gridSize + frameWeight * 2)),
-                         fui::Paint::solid(fui::Color::Black), frameWeight);
+  screen.target().stroke(
+      fui::makeRect(static_cast<int16_t>(box.left - frameWeight), static_cast<int16_t>(box.top - frameWeight),
+                    static_cast<int16_t>(gridSize + frameWeight * 2), static_cast<int16_t>(gridSize + frameWeight * 2)),
+      fui::Paint::solid(fui::Color::Black), frameWeight);
   screen.target().fill(fui::makeRect(box.left, box.top, gridSize, gridSize), fui::Paint::solid(fui::Color::White));
 
   const int16_t lineW = static_cast<int16_t>(cell >= 96 ? 4 : 2);
   for (int i = 1; i < 3; ++i) {
-    screen.target().fill(
-        fui::makeRect(static_cast<int16_t>(box.left + i * cell - lineW / 2), box.top, lineW, gridSize),
-        fui::Paint::solid(fui::Color::Black));
-    screen.target().fill(
-        fui::makeRect(box.left, static_cast<int16_t>(box.top + i * cell - lineW / 2), gridSize, lineW),
-        fui::Paint::solid(fui::Color::Black));
+    screen.target().fill(fui::makeRect(static_cast<int16_t>(box.left + i * cell - lineW / 2), box.top, lineW, gridSize),
+                         fui::Paint::solid(fui::Color::Black));
+    screen.target().fill(fui::makeRect(box.left, static_cast<int16_t>(box.top + i * cell - lineW / 2), gridSize, lineW),
+                         fui::Paint::solid(fui::Color::Black));
   }
 
   for (int idx = 0; idx < ttt::kSmallCells; ++idx) {
@@ -134,11 +130,10 @@ void drawUltimateBoard(toybox::Screen& screen, const BoardBox& box, const uint8_
   const int16_t miniSize = static_cast<int16_t>(subCell * 3);
   const int16_t gridSize = static_cast<int16_t>(miniSize * 3);
 
-  screen.target().stroke(fui::makeRect(static_cast<int16_t>(box.left - frameWeight),
-                                       static_cast<int16_t>(box.top - frameWeight),
-                                       static_cast<int16_t>(gridSize + frameWeight * 2),
-                                       static_cast<int16_t>(gridSize + frameWeight * 2)),
-                         fui::Paint::solid(fui::Color::Black), frameWeight);
+  screen.target().stroke(
+      fui::makeRect(static_cast<int16_t>(box.left - frameWeight), static_cast<int16_t>(box.top - frameWeight),
+                    static_cast<int16_t>(gridSize + frameWeight * 2), static_cast<int16_t>(gridSize + frameWeight * 2)),
+      fui::Paint::solid(fui::Color::Black), frameWeight);
 
   for (int b = 0; b < ttt::kMacroBoards; ++b) {
     const int bRow = b / 3;
@@ -158,14 +153,12 @@ void drawUltimateBoard(toybox::Screen& screen, const BoardBox& box, const uint8_
     if (m == ttt::kEmpty || m == ttt::kMacroDraw) {
       const int16_t pad = static_cast<int16_t>(subCell >= 36 ? 4 : 2);
       for (int i = 1; i < 3; ++i) {
-        screen.target().fill(
-            fui::makeRect(static_cast<int16_t>(bx + i * subCell), static_cast<int16_t>(by + pad), 1,
-                          static_cast<int16_t>(miniSize - pad * 2)),
-            fui::Paint::solid(fui::Color::Black));
-        screen.target().fill(
-            fui::makeRect(static_cast<int16_t>(bx + pad), static_cast<int16_t>(by + i * subCell),
-                          static_cast<int16_t>(miniSize - pad * 2), 1),
-            fui::Paint::solid(fui::Color::Black));
+        screen.target().fill(fui::makeRect(static_cast<int16_t>(bx + i * subCell), static_cast<int16_t>(by + pad), 1,
+                                           static_cast<int16_t>(miniSize - pad * 2)),
+                             fui::Paint::solid(fui::Color::Black));
+        screen.target().fill(fui::makeRect(static_cast<int16_t>(bx + pad), static_cast<int16_t>(by + i * subCell),
+                                           static_cast<int16_t>(miniSize - pad * 2), 1),
+                             fui::Paint::solid(fui::Color::Black));
       }
       if (cells != nullptr) {
         for (int s = 0; s < ttt::kSmallCells; ++s) {
@@ -211,10 +204,9 @@ void drawUltimateBoard(toybox::Screen& screen, const BoardBox& box, const uint8_
     const int bCol = activeBoard % 3;
     const int16_t bx = static_cast<int16_t>(box.left + bCol * miniSize);
     const int16_t by = static_cast<int16_t>(box.top + bRow * miniSize);
-    screen.target().stroke(
-        fui::makeRect(static_cast<int16_t>(bx + 3), static_cast<int16_t>(by + 3), static_cast<int16_t>(miniSize - 6),
-                      static_cast<int16_t>(miniSize - 6)),
-        fui::Paint::solid(fui::Color::Black), 3);
+    screen.target().stroke(fui::makeRect(static_cast<int16_t>(bx + 3), static_cast<int16_t>(by + 3),
+                                         static_cast<int16_t>(miniSize - 6), static_cast<int16_t>(miniSize - 6)),
+                           fui::Paint::solid(fui::Color::Black), 3);
   }
 
   if (winLine != nullptr && winLine[0] >= 0 && winLine[2] >= 0) {
@@ -478,7 +470,7 @@ void buildHowTo(toybox::Screen& screen, const HowToModel& model) {
   const char* line2 = "FIRST TO THREE IN A ROW WINS THE GAME.";
 
   if (page == 0) {
-    const uint8_t cells[ttt::kSmallCells] = {ttt::kX, ttt::kO, ttt::kEmpty, ttt::kEmpty, ttt::kX,
+    const uint8_t cells[ttt::kSmallCells] = {ttt::kX, ttt::kO,     ttt::kEmpty, ttt::kEmpty, ttt::kX,
                                              ttt::kO, ttt::kEmpty, ttt::kEmpty, ttt::kX};
     const int win[3] = {0, 4, 8};
     drawSmallBoard(screen, diagram, cells, ttt::kNoCell, win, 6);
@@ -486,7 +478,7 @@ void buildHowTo(toybox::Screen& screen, const HowToModel& model) {
     heading = "BOLT (3-PIECE)";
     line1 = "EACH PLAYER KEEPS AT MOST 3 MARKS ON BOARD.";
     line2 = "YOUR 4TH MOVE REMOVES THE FADED OLDEST MARK.";
-    const uint8_t cells[ttt::kSmallCells] = {ttt::kX, ttt::kO, ttt::kX, ttt::kEmpty, ttt::kO,
+    const uint8_t cells[ttt::kSmallCells] = {ttt::kX,     ttt::kO, ttt::kX, ttt::kEmpty, ttt::kO,
                                              ttt::kEmpty, ttt::kX, ttt::kO, ttt::kEmpty};
     drawSmallBoard(screen, diagram, cells, 0, nullptr, 6);
   } else {

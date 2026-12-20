@@ -100,8 +100,10 @@ inline int evaluateUltimate(const Game& game, const uint8_t me) {
 }
 
 inline int searchSmall(const Game& game, const int depth, int alpha, int beta, const uint8_t rootSide) {
-  if (game.outcome == Outcome::XWins) return (rootSide == kX ? kWinScore : -kWinScore) + (rootSide == kX ? depth : -depth);
-  if (game.outcome == Outcome::OWins) return (rootSide == kO ? kWinScore : -kWinScore) + (rootSide == kO ? depth : -depth);
+  if (game.outcome == Outcome::XWins)
+    return (rootSide == kX ? kWinScore : -kWinScore) + (rootSide == kX ? depth : -depth);
+  if (game.outcome == Outcome::OWins)
+    return (rootSide == kO ? kWinScore : -kWinScore) + (rootSide == kO ? depth : -depth);
   if (game.outcome == Outcome::Draw) return 0;
   if (depth <= 0) return evaluate3x3(game.cells, rootSide);
 
@@ -128,8 +130,10 @@ inline int searchSmall(const Game& game, const int depth, int alpha, int beta, c
 
 inline int searchUltimate(const Game& game, const int depth, int alpha, int beta, const uint8_t rootSide, int& nodes) {
   ++nodes;
-  if (game.outcome == Outcome::XWins) return (rootSide == kX ? kWinScore : -kWinScore) + (rootSide == kX ? depth : -depth);
-  if (game.outcome == Outcome::OWins) return (rootSide == kO ? kWinScore : -kWinScore) + (rootSide == kO ? depth : -depth);
+  if (game.outcome == Outcome::XWins)
+    return (rootSide == kX ? kWinScore : -kWinScore) + (rootSide == kX ? depth : -depth);
+  if (game.outcome == Outcome::OWins)
+    return (rootSide == kO ? kWinScore : -kWinScore) + (rootSide == kO ? depth : -depth);
   if (game.outcome == Outcome::Draw) return 0;
   if (depth <= 0 || nodes >= kMaxUltimateNodes) return evaluateUltimate(game, rootSide);
 
@@ -226,7 +230,8 @@ inline int chooseMove(const Game& game, const Level level, uint32_t& seed) {
       return legal[brain_detail::nextRand(seed) % static_cast<uint32_t>(count)];
     }
 
-    const int maxDepth = (game.mode == Mode::Classic) ? 9 : (level == Level::Hard ? 7 : (level == Level::Normal ? 4 : 2));
+    const int maxDepth =
+        (game.mode == Mode::Classic) ? 9 : (level == Level::Hard ? 7 : (level == Level::Normal ? 4 : 2));
     int bestScore = -brain_detail::kInf - 1;
     int bestMoves[kSmallCells] = {};
     bestMoves[0] = legal[0];
@@ -235,8 +240,7 @@ inline int chooseMove(const Game& game, const Level level, uint32_t& seed) {
     for (int i = 0; i < count; ++i) {
       Game next = game;
       play(next, legal[i]);
-      const int score =
-          brain_detail::searchSmall(next, maxDepth - 1, -brain_detail::kInf, brain_detail::kInf, side);
+      const int score = brain_detail::searchSmall(next, maxDepth - 1, -brain_detail::kInf, brain_detail::kInf, side);
       if (score > bestScore) {
         bestScore = score;
         bestMoves[0] = legal[i];
