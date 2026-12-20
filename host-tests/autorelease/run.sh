@@ -754,5 +754,39 @@ expected:
 $want"
 fi
 
+# --- a release pull request that carries real work, after the squash --------
+# v1.16.4 shipped without its EEGO line. The pull request that cut it carried
+# code and a "What is new:" line, and it was titled "chore: crossplay 1.16.4:
+# the memory fix, and a better EEGO screen". ship.sh rewrites the notes after
+# the squash by walking trunk, and a subject merely STARTING with "chore:
+# crossplay " was skipped as a version bump, so the line vanished from the
+# page with nothing said. Only a bare bump is skipped: "chore: crossplay X",
+# GitHub's "(#N)" after it, or the notes commit ship.sh pushes after the merge.
+R5="$WORK/vehicle"; mkdir -p "$R5"; cd "$R5" || exit 1
+q git init -q -b xteink
+q git config user.email t@t; q git config user.name t
+printf '[crossplay]\nversion = 1.12.9\n' > platformio.ini
+lay_out_docs "$R5" 1.12.9 "The old note"
+mkdir -p src; echo base > src/a.cpp; q git add -A; q git commit -qm "base"; q git tag v1.12.9
+echo eego > src/eego.cpp; q git add -A; q git commit -qm "chore: crossplay 1.12.10: the memory fix, and a better screen (#12)"
+VEHICLE_SHA="$(git rev-parse HEAD)"
+echo bump > src/bump.cpp; q git add -A; q git commit -qm "chore: crossplay 1.12.10 (#13)"
+BUMP_SHA="$(git rev-parse HEAD)"
+echo notes > notes.md; q git add -A; q git commit -qm "chore: crossplay 1.12.10 notes"
+cat > "$WORK/vehicle.json" <<JSON
+[{"number": 12, "title": "chore: crossplay 1.12.10: the memory fix, and a better screen", "labels": [],
+  "body": "What is new: The screen is darker.", "mergeCommit": {"oid": "$VEHICLE_SHA"}},
+ {"number": 13, "title": "chore: crossplay 1.12.10", "labels": [],
+  "body": "Just the version.", "mergeCommit": {"oid": "$BUMP_SHA"}}]
+JSON
+cd "$HERE" || exit 1
+vehicle="$(python3 "$TOOL" --repo-dir "$R5" --pr-json "$WORK/vehicle.json" --version 1.12.10 --dry-run 2>&1)"
+printf '%s\n' "$vehicle" | grep -q -- "- The screen is darker." \
+  && ok "a release pull request with real work keeps its What is new line" \
+  || bad "the release pull request's own line was dropped: $vehicle"
+printf '%s\n' "$vehicle" | grep -E '^[[:space:]]*- ' | grep -qiE 'crossplay 1\.12\.10|version' \
+  && bad "a bare version bump became a note: $vehicle" \
+  || ok "a bare version bump, with or without (#N), and the notes commit are not notes"
+
 echo "$((PASS+FAIL)) checks, $FAIL failed"
 [ "$FAIL" -eq 0 ]
