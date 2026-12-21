@@ -200,9 +200,19 @@ void TicTacToeActivity::recordResult() {
   writeSave();
 }
 
+namespace {
+
+linkplay::GameId gameIdForMode(const ttt::Mode mode) {
+  return static_cast<linkplay::GameId>(static_cast<uint16_t>(linkplay::GameId::TicTacToe) + ttt::modeWireOffset(mode));
+}
+
+}  // namespace
+
+const char* TicTacToeActivity::linkGameTitle() const { return ttt::modeLinkTitle(mode); }
+
 const char* TicTacToeActivity::linkHeadline() const {
-  if (linkPhase() == linkplay::PlayBase::Phase::Searching) return "LOOKING FOR A PLAYER";
-  if (game.outcome == ttt::Outcome::Running) return "TIC-TAC-TOE";
+  if (linkPhase() == linkplay::PlayBase::Phase::Searching) return ttt::modeSearchingHeadline(mode);
+  if (game.outcome == ttt::Outcome::Running) return ttt::modeLinkTitle(mode);
   if (game.outcome == ttt::Outcome::Draw) return "A DRAW";
   const bool won = (seat == ttt::kX && game.outcome == ttt::Outcome::XWins) ||
                    (seat == ttt::kO && game.outcome == ttt::Outcome::OWins);
@@ -210,9 +220,8 @@ const char* TicTacToeActivity::linkHeadline() const {
 }
 
 void TicTacToeActivity::onMatchStart(const bool goesFirst) {
-  // X moves first, so whoever wins the link coin toss is X. Both devices reset
-  // to their own local mode; if they differ, the first player's opening State
-  // packet adopts their mode before the second player can tap anything.
+  // X moves first, so whoever wins the link coin toss is X. Both devices
+  // paired on the same mode-specific wire id, so they start identical boards.
   seat = goesFirst ? ttt::kX : ttt::kO;
   resultRecorded = false;
   thinking = false;
@@ -223,8 +232,8 @@ void TicTacToeActivity::onMatchStart(const bool goesFirst) {
 bool TicTacToeActivity::takeOpponentState() {
   ttt::Game arriving{};
   if (!play.takeOpponent(arriving)) return false;
-  if (!ttt::plausible(arriving)) {
-    LOG_ERR("TTT", "rejected an implausible board from the wire");
+  if (!ttt::plausible(arriving) || arriving.mode != mode) {
+    LOG_ERR("TTT", "rejected an implausible or mismatched board from the wire");
     return false;
   }
   game = arriving;
@@ -335,7 +344,7 @@ void TicTacToeActivity::gameLoop() {
           }
           return;
         case tttui::MenuRow::PlayNearby:
-          enterLink(linkplay::GameId::TicTacToe);
+          enterLink(gameIdForMode(mode));
           return;
         case tttui::MenuRow::Settings:
           settingsSelected = 0;

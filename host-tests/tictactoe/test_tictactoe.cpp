@@ -173,6 +173,20 @@ void testFlowBack() {
   check(ttt::back(ttt::Screen::Result) == ttt::Screen::Menu, "result backs to menu");
 }
 
+void testLinkModeSeparation() {
+  const uint16_t classic = ttt::modeWireOffset(ttt::Mode::Classic);
+  const uint16_t bolt = ttt::modeWireOffset(ttt::Mode::Bolt);
+  const uint16_t ultimate = ttt::modeWireOffset(ttt::Mode::Ultimate);
+  check(classic != bolt && classic != ultimate && bolt != ultimate, "each mode has a distinct wire id offset");
+  check(classic == 0 && bolt == 1 && ultimate == 2, "wire id offsets stay within the reserved 0x0C01..0x0C03 range");
+  check(ttt::modeLinkTitle(ttt::Mode::Classic)[0] != '\0', "classic link title non-empty");
+  check(ttt::modeLinkTitle(ttt::Mode::Bolt)[0] != '\0', "bolt link title non-empty");
+  check(ttt::modeLinkTitle(ttt::Mode::Ultimate)[0] != '\0', "ultimate link title non-empty");
+  check(ttt::modeSearchingHeadline(ttt::Mode::Classic)[0] != '\0', "classic searching headline non-empty");
+  check(ttt::modeSearchingHeadline(ttt::Mode::Bolt)[0] != '\0', "bolt searching headline non-empty");
+  check(ttt::modeSearchingHeadline(ttt::Mode::Ultimate)[0] != '\0', "ultimate searching headline non-empty");
+}
+
 }  // namespace
 
 int main() {
@@ -182,6 +196,7 @@ int main() {
   testBrainHardNeverLosesClassic();
   testSaveRoundTripAndRejection();
   testFlowBack();
+  testLinkModeSeparation();
 
   if (failures != 0) {
     std::fprintf(stderr, "%d test(s) failed\n", failures);

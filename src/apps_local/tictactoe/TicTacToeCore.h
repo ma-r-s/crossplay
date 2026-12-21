@@ -136,6 +136,44 @@ inline const char* modeSettingsLabel(const Mode mode) {
   return "CLASSIC (3X3)";
 }
 
+// Wire GameId offset added to linkplay::GameId::TicTacToe so Classic (0x0C01),
+// Bolt (0x0C02), and Ultimate (0x0C03) only pair with matching rulesets.
+inline uint16_t modeWireOffset(const Mode mode) {
+  switch (mode) {
+    case Mode::Classic:
+      return 0;
+    case Mode::Bolt:
+      return 1;
+    case Mode::Ultimate:
+      return 2;
+  }
+  return 0;
+}
+
+inline const char* modeLinkTitle(const Mode mode) {
+  switch (mode) {
+    case Mode::Classic:
+      return "TIC-TAC-TOE 3X3";
+    case Mode::Bolt:
+      return "TIC-TAC-TOE BOLT";
+    case Mode::Ultimate:
+      return "TIC-TAC-TOE 9X9";
+  }
+  return "TIC-TAC-TOE 3X3";
+}
+
+inline const char* modeSearchingHeadline(const Mode mode) {
+  switch (mode) {
+    case Mode::Classic:
+      return "LOOKING FOR 3X3";
+    case Mode::Bolt:
+      return "LOOKING FOR BOLT";
+    case Mode::Ultimate:
+      return "LOOKING FOR 9X9";
+  }
+  return "LOOKING FOR 3X3";
+}
+
 inline const char* levelLabel(const Level level) {
   switch (level) {
     case Level::Easy:

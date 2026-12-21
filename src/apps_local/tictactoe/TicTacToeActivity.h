@@ -26,7 +26,7 @@ class TicTacToeActivity final : public linkplay::LinkActivity {
  protected:
   linkplay::PlayBase& linkState() override { return play; }
   const linkplay::PlayBase& linkState() const override { return play; }
-  const char* linkGameTitle() const override { return "TIC-TAC-TOE"; }
+  const char* linkGameTitle() const override;
   const char* linkHeadline() const override;
   void onMatchStart(bool goesFirst) override;
   bool takeOpponentState() override;

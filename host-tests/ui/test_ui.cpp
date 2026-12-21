@@ -1683,6 +1683,22 @@ void tictactoeScreensClearTheChrome() {
     CHECK(!result.interactions.overflowed());
     CHECK(bandRectOf(result.target).height == toybox::kHeaderHeight);
   }
+  const tictactoe::Mode modes[] = {tictactoe::Mode::Classic, tictactoe::Mode::Bolt, tictactoe::Mode::Ultimate};
+  for (const tictactoe::Mode m : modes) {
+    Rendered searching;
+    linkui::LinkModel model;
+    model.gameTitle = tictactoe::modeLinkTitle(m);
+    model.headline = tictactoe::modeSearchingHeadline(m);
+    model.yourName = "YOU";
+    model.yourFaceName = "MARIO";
+    model.you = linkui::SeatState::Ready;
+    model.them = linkui::SeatState::Looking;
+    buildLink(searching, model);
+    CHECK(searching.target.drew(tictactoe::modeLinkTitle(m)));
+    CHECK(searching.target.drew(tictactoe::modeSearchingHeadline(m)));
+    CHECK(!searching.interactions.overflowed());
+    CHECK(bandRectOf(searching.target).height == toybox::kHeaderHeight);
+  }
 }
 
 void solitaireDrawsOneRuleAndClearsIt() {
