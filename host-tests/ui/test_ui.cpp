@@ -19230,6 +19230,49 @@ void testBackgammonDifficulty() {
   }
 }
 
+void testBackgammonHowTo() {
+  FakeTarget target;
+  target.fontLines = {{toybox::kSmallFont, toybox::kButtonCut.lineHeight},
+                      {toybox::kUiFont, toybox::kUiCut.lineHeight}};
+  toybox::Interactions interactions;
+  fui::DeviceContext ctx{};
+  ctx.width = 800;
+  ctx.height = 480;
+  const fui::InputSnapshot noInput{};
+  toybox::Frame frame(target, ctx, noInput, interactions);
+  toybox::Screen screen(frame);
+  bgui::buildHowTo(screen, bgui::HowToModel{});
+  CHECK(bgui::howToPages() == 1);
+  int bottom = 0;
+  int headings = 0;
+  int body = 0;
+  for (const auto& text : target.texts) {
+    if (text.text == "MOVE:" || text.text == "HIT:" || text.text == "BEAR OFF:") {
+      CHECK(text.style.font == toybox::kUiFont);
+      ++headings;
+      bottom = std::max(bottom, static_cast<int>(text.rect.bottom()));
+    }
+    if (text.text == "Roll, then tap a checker and a marked point." ||
+        text.text == "White moves lower right; black upper right." ||
+        text.text == "Hit a lone enemy onto the bar; re-enter first." ||
+        text.text == "Bring all checkers home, then tap OFF.") {
+      CHECK(text.style.font == toybox::kUiFont);
+      CHECK(text.width <= text.rect.width);
+      ++body;
+      bottom = std::max(bottom, static_cast<int>(text.rect.bottom()));
+    }
+  }
+  CHECK(headings == 3 && body == 4);
+  bool doneFound = false;
+  for (size_t i = 0; i < interactions.count(); ++i) {
+    if (interactions.data()[i].action == bgui::ActionHowToNext) {
+      CHECK(bottom <= interactions.data()[i].rect.y);
+      doneFound = true;
+    }
+  }
+  CHECK(doneFound);
+}
+
 int main() {
   testBackgammonCheckersContrast();
   testBackgammonBoardGeometry();
@@ -19238,6 +19281,7 @@ int main() {
   testBackgammonComputerTurn();
   testBackgammonComputerDice();
   testBackgammonDifficulty();
+  testBackgammonHowTo();
   weathertest::mainDrawsTheWeekAndOnlyTheGearIsTappable();
   weathertest::mainSaysWhatTheRadioDidAndWhenInFull();
   weathertest::mainDrawsOnlyTheDaysItHas();

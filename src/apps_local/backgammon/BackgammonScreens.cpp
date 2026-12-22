@@ -6,13 +6,13 @@ namespace bgui {
 
 namespace {
 
-void chrome(toybox::Screen& screen, const char* title) {
+void chrome(toybox::Screen& screen, const char* title, const int16_t topInset = toybox::kGutter * 3) {
   fui::HeaderProps header;
   header.title = title;
   header.borderEdges = fui::EdgesNone;
   toybox::absoluteChrome(screen);
   toybox::headerBand(screen, header);
-  screen.insetContent(fui::Insets{toybox::kGutter * 3, toybox::kMargin, toybox::kMargin, toybox::kMargin});
+  screen.insetContent(fui::Insets{topInset, toybox::kMargin, toybox::kMargin, toybox::kMargin});
 }
 
 constexpr int16_t kBoardLeft = 54;
@@ -107,7 +107,7 @@ void buildDifficulty(toybox::Screen& screen) {
   screen.list(list);
 }
 
-int howToPages() { return 3; }
+int howToPages() { return 1; }
 
 namespace {
 
@@ -121,27 +121,30 @@ void addActionButton(toybox::Screen& screen, const char* label, fui::ActionId ac
 }  // namespace
 
 void buildHowTo(toybox::Screen& screen, const HowToModel& model) {
-  chrome(screen, "HOW TO PLAY");
-  const char* title = model.page == 0 ? "MOVE" : (model.page == 1 ? "HIT" : "BEAR OFF");
-  const char* body = model.page == 0 ? "Roll, then tap a checker and a marked point."
-                                     : (model.page == 1 ? "Land on one opposing piece to send it to the bar."
-                                                        : "When all pieces are home, move them over the edge.");
+  (void)model;
+  chrome(screen, "HOW TO PLAY", toybox::kGutter * 2);
   fui::TextStyle titleStyle;
-  titleStyle.font = toybox::kDisplayFont;
+  titleStyle.font = toybox::kUiFont;
   titleStyle.align = fui::TextAlign::Left;
-  fui::Rect area = screen.contentRect();
-  screen.target().text(fui::makeRect(area.x, area.y, area.width, 42), title, titleStyle);
   fui::TextStyle bodyStyle;
-  bodyStyle.font = toybox::kTileFont;
+  bodyStyle.font = toybox::kUiFont;
   bodyStyle.align = fui::TextAlign::Left;
-  screen.target().text(fui::makeRect(area.x, static_cast<int16_t>(area.y + 54), area.width, 220), body, bodyStyle);
-  if (model.page == 0) {
-    screen.target().text(fui::makeRect(area.x, static_cast<int16_t>(area.y + 90), area.width, 32),
-                         "White moves to the lower right; black to the upper right.", bodyStyle);
-  }
-
-  const char* label = model.page + 1 < howToPages() ? "NEXT" : "DONE";
-  addActionButton(screen, label, ActionHowToNext, screen.takeBottom(toybox::kPillHeight, toybox::kGutter));
+  addActionButton(screen, "DONE", ActionHowToNext, screen.takeBottom(toybox::kPillHeight, toybox::kGutter));
+  const fui::Rect area = screen.contentRect();
+  int16_t y = area.y;
+  const int16_t headingHeight = screen.target().lineHeight(titleStyle.font);
+  const int16_t bodyHeight = screen.target().lineHeight(bodyStyle.font);
+  const auto line = [&](const char* text, const fui::TextStyle& style, const int16_t height) {
+    screen.target().text(fui::makeRect(area.x, y, area.width, height), text, style);
+    y = static_cast<int16_t>(y + height);
+  };
+  line("MOVE:", titleStyle, headingHeight);
+  line("Roll, then tap a checker and a marked point.", bodyStyle, bodyHeight);
+  line("White moves lower right; black upper right.", bodyStyle, bodyHeight);
+  line("HIT:", titleStyle, headingHeight);
+  line("Hit a lone enemy onto the bar; re-enter first.", bodyStyle, bodyHeight);
+  line("BEAR OFF:", titleStyle, headingHeight);
+  line("Bring all checkers home, then tap OFF.", bodyStyle, bodyHeight);
 }
 
 void buildBoard(toybox::Screen& screen, const BoardModel& model) {
