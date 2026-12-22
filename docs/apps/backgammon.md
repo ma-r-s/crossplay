@@ -1,0 +1,46 @@
+# Backgammon
+
+Open **Games > Backgammon**. Choose **Play** for a game against the device, or
+**Play Nearby** to search for another device running the same Backgammon
+protocol version. **How to Play** provides a short introduction on the device.
+
+## Playing
+
+In a solo game you play white and move first. Tap **Roll**, then tap a movable
+checker and one of the marked destination points. Repeat for each available die;
+doubles give four moves. The computer displays its roll, the selected checker,
+the possible destinations and the move it makes.
+
+White travels toward the lower-right home board; black travels toward the
+upper-right. A single opposing checker on a destination is hit and placed on
+the bar. Tap the bar to re-enter a checker before moving any other checker.
+Once all your checkers are in your home board, tap a checker and then the right
+edge marked **OFF** to bear it off. A blocked turn passes automatically. The
+first player to bear off all 15 checkers wins.
+
+Back returns to the menu. The menu records completed wins and losses, but an
+unfinished game is not saved.
+
+## Current limitations
+
+- White always starts; there is no opening roll, doubling cube, match score,
+  gammon or backgammon scoring.
+- The move generator does not enforce the rule requiring the maximum possible
+  number of dice to be played, or the higher die when only one can be played.
+- The computer selects the first available move; it does not search for a
+  stronger strategy.
+- The board is laid out for an 800 x 480 landscape display. A complete solo game
+  was reported working on a physical Seeed reTerminal Sticky; nearby play and
+  other devices have not been verified on hardware.
+
+## Implementation and tests
+
+Rules and state are in `BackgammonCore.h`, selection and the computer-turn
+sequence in `BackgammonFlow.h`, rendering and hit-testing in
+`BackgammonScreens.cpp`, and device interaction in `BackgammonActivity.cpp`.
+The computer advances after its last frame has reached the display, so rolls
+and moves remain visible on a slow e-ink refresh. Nearby games exchange the
+state only after a turn finishes; their protocol ID is in `LinkPlay.h`.
+
+Run `host-tests/backgammon/run.sh` for the rules and computer-turn tests and
+`host-tests/ui/run.sh` for board rendering, geometry and touch-hit tests.

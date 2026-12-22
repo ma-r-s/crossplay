@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "../../src/apps_local/ShelfScreen.h"
+#include "../../src/apps_local/backgammon/BackgammonScreens.h"
 #include "../../src/apps_local/battleship/BattleshipScreens.h"
 #include "../../src/apps_local/checkers/CheckersScreens.h"
 #include "../../src/apps_local/chess/ChessScreens.h"
@@ -18962,7 +18963,214 @@ void testReadingStatsTitlesFitTheirBox() {
   }
 }
 
+void testBackgammonCheckersContrast() {
+  FakeTarget target;
+  toybox::Interactions interactions;
+  fui::DeviceContext ctx{};
+  ctx.width = 800;
+  ctx.height = 480;
+  const fui::InputSnapshot noInput{};
+  toybox::Frame frame(target, ctx, noInput, interactions);
+  toybox::Screen screen(frame);
+  bgui::BoardModel model;
+  model.game.point[0] = -1;
+  model.game.point[1] = 1;
+  model.game.point[2] = 1;
+  model.game.point[3] = -1;
+  model.game.whiteBar = 1;
+  model.game.blackBar = 1;
+  bgui::buildBoard(screen, model);
+
+  auto colorAt = [&](int x, int y) {
+    for (size_t i = target.fills.size(); i > 0; --i) {
+      const auto& rect = target.fills[i - 1];
+      if (x >= rect.x && x < rect.right() && y >= rect.y && y < rect.bottom()) {
+        return target.fillPaints[i - 1].color;
+      }
+    }
+    return fui::Color::Transparent;
+  };
+  auto checkChecker = [&](int x, int y, bool white) {
+    CHECK(colorAt(x, y) == (white ? fui::Color::White : fui::Color::Black));
+    CHECK(colorAt(x + 11, y) == fui::Color::Black);
+    CHECK(colorAt(x + 13, y) == fui::Color::White);
+  };
+  checkChecker(719, 100, false);
+  checkChecker(665, 100, true);
+  checkChecker(611, 100, true);
+  checkChecker(557, 100, false);
+  checkChecker(400, 236, true);
+  checkChecker(400, 272, false);
+
+  auto hasEdge = [&](fui::Point from, fui::Point to) {
+    for (const auto& line : target.lines) {
+      if (line.color == fui::Color::Black && line.width > 0 &&
+          ((line.a.x == from.x && line.a.y == from.y && line.b.x == to.x && line.b.y == to.y) ||
+           (line.b.x == from.x && line.b.y == from.y && line.a.x == to.x && line.a.y == to.y))) {
+        return true;
+      }
+    }
+    return false;
+  };
+  CHECK(target.triangles.size() == backgammon::kPoints);
+  for (const auto& triangle : target.triangles) {
+    if (triangle.color != fui::Color::White) continue;
+    CHECK(hasEdge(triangle.a, triangle.b));
+    CHECK(hasEdge(triangle.b, triangle.c));
+    CHECK(hasEdge(triangle.c, triangle.a));
+  }
+}
+
+void testBackgammonBoardGeometry() {
+  fui::DeviceContext ctx{};
+  ctx.width = 800;
+  ctx.height = 480;
+  for (int half = 0; half < 2; ++half) {
+    const int start = half * 12;
+    const int left = half == 0 ? start + 11 : start;
+    const int right = half == 0 ? start : start + 11;
+    CHECK(bgui::pointRect(ctx, left).x == 54);
+    CHECK(bgui::pointRect(ctx, right).right() == 746);
+    for (int column = 0; column < 12; ++column) {
+      const int index = half == 0 ? start + 11 - column : start + column;
+      const fui::Rect rect = bgui::pointRect(ctx, index);
+      if (column != 5 && column != 11) {
+        CHECK(rect.right() == bgui::pointRect(ctx, index + (half == 0 ? -1 : 1)).x);
+      }
+      int selected = -2;
+      CHECK(bgui::pointAt(ctx, rect.x, rect.y, selected) && selected == index);
+      CHECK(bgui::pointAt(ctx, rect.right() - 1, rect.bottom() - 1, selected) && selected == index);
+    }
+    CHECK(bgui::pointRect(ctx, 11).x == bgui::pointRect(ctx, 12).x);
+    CHECK(bgui::pointRect(ctx, 0).x == bgui::pointRect(ctx, 23).x);
+    const int y = bgui::pointRect(ctx, start).y + 10;
+    int selected = -2;
+    CHECK(bgui::pointAt(ctx, 378, y, selected) && selected == backgammon::kFromBar);
+    CHECK(bgui::pointAt(ctx, 421, y, selected) && selected == backgammon::kFromBar);
+    CHECK(bgui::pointAt(ctx, 746, y, selected) && selected == backgammon::kBearOff);
+  }
+
+  FakeTarget target;
+  toybox::Interactions interactions;
+  const fui::InputSnapshot noInput{};
+  toybox::Frame frame(target, ctx, noInput, interactions);
+  toybox::Screen screen(frame);
+  bgui::buildBoard(screen, bgui::BoardModel{});
+  CHECK(target.triangles.size() == backgammon::kPoints);
+  for (size_t i = 0; i < target.triangles.size(); ++i) {
+    const fui::Rect rect = bgui::pointRect(ctx, static_cast<int>(i));
+    const auto& triangle = target.triangles[i];
+    for (const auto& point : {triangle.a, triangle.b, triangle.c}) {
+      CHECK(point.x >= rect.x && point.x < rect.right());
+      CHECK(point.y >= rect.y && point.y < rect.bottom());
+    }
+  }
+}
+
+void testBackgammonSelection() {
+  FakeTarget target;
+  toybox::Interactions interactions;
+  fui::DeviceContext ctx{};
+  ctx.width = 800;
+  ctx.height = 480;
+  const fui::InputSnapshot noInput{};
+  toybox::Frame frame(target, ctx, noInput, interactions);
+  toybox::Screen screen(frame);
+  bgui::BoardModel model;
+  backgammon::start(model.game);
+  backgammon::roll(model.game, 3, 5);
+  model.picked = 11;
+  bgui::buildBoard(screen, model);
+  const fui::Rect selected = bgui::pointRect(ctx, 11);
+  bool selectionOutlined = false;
+  for (const auto& stroke : target.strokes) {
+    if (stroke.rect.x == selected.x && stroke.rect.y == selected.y &&
+        stroke.rect.width == selected.width && stroke.rect.height == selected.height) selectionOutlined = true;
+  }
+  CHECK(selectionOutlined);
+  for (int dest : {14, 16}) {
+    const fui::Rect r = bgui::pointRect(ctx, dest);
+    const int x = r.x + r.width / 2;
+    const int y = r.y + 18;
+    bool marked = false;
+    for (size_t i = 0; i < target.fills.size(); ++i) {
+      const auto& fill = target.fills[i];
+      if (target.fillPaints[i].color == fui::Color::Black &&
+          x >= fill.x && x < fill.right() && y >= fill.y && y < fill.bottom()) marked = true;
+    }
+    CHECK(marked);
+  }
+}
+
+void testBackgammonDiceText() {
+  FakeTarget target;
+  toybox::Interactions interactions;
+  fui::DeviceContext ctx{};
+  ctx.width = 800;
+  ctx.height = 480;
+  const fui::InputSnapshot noInput{};
+  toybox::Frame frame(target, ctx, noInput, interactions);
+  toybox::Screen screen(frame);
+  bgui::BoardModel model;
+  model.game.diceCount = 2;
+  model.game.dice[0] = 5;
+  model.game.dice[1] = 2;
+  bgui::buildBoard(screen, model);
+  const FakeTarget::TextRun* score = nullptr;
+  const FakeTarget::TextRun* dice = nullptr;
+  for (const auto& text : target.texts) {
+    if (text.text == "OFF 0 / 0") score = &text;
+    if (text.text == "DICE 5 2") dice = &text;
+  }
+  CHECK(score != nullptr);
+  CHECK(dice != nullptr);
+  if (score && dice) {
+    CHECK(dice->style.font == score->style.font);
+    CHECK(dice->rect.right() <= ctx.width);
+    CHECK(score->rect.x + score->width <= dice->rect.right() - dice->width);
+  }
+}
+
+void testBackgammonComputerTurn() {
+  FakeTarget target;
+  toybox::Interactions interactions;
+  fui::DeviceContext ctx{};
+  ctx.width = 800;
+  ctx.height = 480;
+  const fui::InputSnapshot noInput{};
+  toybox::Frame frame(target, ctx, noInput, interactions);
+  toybox::Screen screen(frame);
+  bgui::BoardModel model;
+  backgammon::start(model.game);
+  model.game.turn = backgammon::kWhite;
+  model.yourTurn = true;
+  model.computerTurn = true;
+  model.computerDieA = 4;
+  model.computerDieB = 6;
+  model.computerDestination = 17;
+  bgui::buildBoard(screen, model);
+  bool diceFound = false;
+  bool rollFound = false;
+  for (const auto& text : target.texts) {
+    if (text.text == "CPU DICE 4 6") diceFound = true;
+    if (text.text == "ROLL") rollFound = true;
+  }
+  CHECK(diceFound && !rollFound);
+  const fui::Rect destination = bgui::pointRect(ctx, 17);
+  bool outlined = false;
+  for (const auto& stroke : target.strokes) {
+    if (stroke.rect.x == destination.x && stroke.rect.y == destination.y &&
+        stroke.rect.width == destination.width && stroke.rect.height == destination.height) outlined = true;
+  }
+  CHECK(outlined);
+}
+
 int main() {
+  testBackgammonCheckersContrast();
+  testBackgammonBoardGeometry();
+  testBackgammonSelection();
+  testBackgammonDiceText();
+  testBackgammonComputerTurn();
   weathertest::mainDrawsTheWeekAndOnlyTheGearIsTappable();
   weathertest::mainSaysWhatTheRadioDidAndWhenInFull();
   weathertest::mainDrawsOnlyTheDaysItHas();

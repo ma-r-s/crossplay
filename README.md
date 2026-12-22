@@ -51,6 +51,7 @@ the import lands a real pack instead of failing on an unreachable host.
 |                  |                                                                              |
 | ---------------- | ---------------------------------------------------------------------------- |
 | **Chess**        | A full engine on the device, or a board between two of them.                 |
+| **Backgammon**   | Roll and move against the device, or play nearby. [How to play](docs/apps/backgammon.md). |
 | **Battleship**   | Lay out a fleet, then hunt someone else's.                                   |
 | **Connections**  | The daily word grid, with an archive of past boards.                         |
 | **Solitaire**    | Klondike, turned sideways because that is the shape of a tableau.            |

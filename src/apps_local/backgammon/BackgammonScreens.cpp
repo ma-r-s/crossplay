@@ -1,0 +1,270 @@
+#include "BackgammonScreens.h"
+
+#include <cstdio>
+
+namespace bgui {
+
+namespace {
+
+void chrome(toybox::Screen& screen, const char* title) {
+  fui::HeaderProps header;
+  header.title = title;
+  header.borderEdges = fui::EdgesNone;
+  toybox::absoluteChrome(screen);
+  toybox::headerBand(screen, header);
+  screen.insetContent(fui::Insets{toybox::kGutter * 3, toybox::kMargin, toybox::kMargin, toybox::kMargin});
+}
+
+constexpr int16_t kBoardLeft = 54;
+constexpr int16_t kBoardTop = 82;
+constexpr int16_t kBoardWidth = 692;
+constexpr int16_t kBoardHeight = 344;
+constexpr int16_t kBarWidth = 44;
+constexpr int16_t kPointWidth = (kBoardWidth - kBarWidth) / 12;
+
+fui::Rect pointRectImpl(int point) {
+  const int half = point < 12 ? 0 : 1;
+  const int column = half == 0 ? 11 - point : point - 12;
+  const int16_t x = static_cast<int16_t>(kBoardLeft + column * kPointWidth + (column >= 6 ? kBarWidth : 0));
+  const int16_t y = half == 0 ? kBoardTop : kBoardTop + kBoardHeight / 2;
+  const int16_t h = kBoardHeight / 2;
+  return fui::makeRect(x, y, kPointWidth, h);
+}
+
+void checker(toybox::Screen& screen, int16_t x, int16_t y, bool white) {
+  toybox::disc(screen, x, y, 14, fui::Color::White);
+  toybox::disc(screen, x, y, 12, fui::Color::Black);
+  if (white) toybox::disc(screen, x, y, 10, fui::Color::White);
+}
+
+}  // namespace
+
+fui::Rect pointRect(const fui::DeviceContext& device, int point) {
+  (void)device;
+  return pointRectImpl(point);
+}
+
+bool pointAt(const fui::DeviceContext& device, int x, int y, int& point) {
+  (void)device;
+  if (x >= kBoardLeft + kBoardWidth / 2 - kBarWidth / 2 &&
+      x < kBoardLeft + kBoardWidth / 2 + kBarWidth / 2 &&
+      y >= kBoardTop && y < kBoardTop + kBoardHeight) {
+    point = backgammon::kFromBar;
+    return true;
+  }
+  if (x >= kBoardLeft + kBoardWidth && x < 800 && y >= kBoardTop && y < kBoardTop + kBoardHeight) {
+    point = backgammon::kBearOff;
+    return true;
+  }
+  for (int i = 0; i < backgammon::kPoints; ++i) {
+    const fui::Rect r = pointRectImpl(i);
+    if (x >= r.x && x < r.right() && y >= r.y && y < r.bottom()) {
+      point = i;
+      return true;
+    }
+  }
+  return false;
+}
+
+void buildMenu(toybox::Screen& screen, const MenuModel& model) {
+  chrome(screen, "BACKGAMMON");
+  char record[40];
+  std::snprintf(record, sizeof(record), "%d WON   %d LOST", model.wins, model.losses);
+  const fui::Rect line = screen.takeTop(26);
+  fui::TextStyle small;
+  small.font = toybox::kTileFont;
+  small.align = fui::TextAlign::Left;
+  screen.target().text(line, record, small);
+  screen.target().fill(fui::makeRect(line.x, static_cast<int16_t>(line.bottom() + 6), line.width, toybox::kRule),
+                       fui::Paint::solid(fui::Color::Black));
+
+  fui::ListItem rows[static_cast<int>(MenuRow::Count)] = {};
+  rows[static_cast<int>(MenuRow::Play)].label = "PLAY";
+  rows[static_cast<int>(MenuRow::Play)].actionValue = static_cast<int16_t>(MenuRow::Play);
+  rows[static_cast<int>(MenuRow::PlayNearby)].label = "PLAY NEARBY";
+  rows[static_cast<int>(MenuRow::PlayNearby)].actionValue = static_cast<int16_t>(MenuRow::PlayNearby);
+  rows[static_cast<int>(MenuRow::HowTo)].label = "HOW TO PLAY";
+  rows[static_cast<int>(MenuRow::HowTo)].actionValue = static_cast<int16_t>(MenuRow::HowTo);
+  fui::ListProps list;
+  list.items = rows;
+  list.count = static_cast<uint16_t>(MenuRow::Count);
+  list.selectedIndex = model.selected < 0 ? 0 : static_cast<int16_t>(model.selected);
+  list.action = ActionMenuRow;
+  screen.list(list);
+}
+
+int howToPages() { return 3; }
+
+namespace {
+
+void addActionButton(toybox::Screen& screen, const char* label, fui::ActionId action, const fui::Rect& rect) {
+  fui::ButtonProps button;
+  button.label = label;
+  button.action = action;
+  screen.button(button, rect);
+}
+
+}  // namespace
+
+void buildHowTo(toybox::Screen& screen, const HowToModel& model) {
+  chrome(screen, "HOW TO PLAY");
+  const char* title = model.page == 0 ? "MOVE" : (model.page == 1 ? "HIT" : "BEAR OFF");
+  const char* body = model.page == 0 ? "Roll, then tap a checker and a marked point."
+                                     : (model.page == 1 ? "Land on one opposing piece to send it to the bar."
+                                                        : "When all pieces are home, move them over the edge.");
+  fui::TextStyle titleStyle;
+  titleStyle.font = toybox::kDisplayFont;
+  titleStyle.align = fui::TextAlign::Left;
+  fui::Rect area = screen.contentRect();
+  screen.target().text(fui::makeRect(area.x, area.y, area.width, 42), title, titleStyle);
+  fui::TextStyle bodyStyle;
+  bodyStyle.font = toybox::kTileFont;
+  bodyStyle.align = fui::TextAlign::Left;
+  screen.target().text(fui::makeRect(area.x, static_cast<int16_t>(area.y + 54), area.width, 220), body, bodyStyle);
+  if (model.page == 0) {
+    screen.target().text(fui::makeRect(area.x, static_cast<int16_t>(area.y + 90), area.width, 32),
+                         "White moves to the lower right; black to the upper right.", bodyStyle);
+  }
+
+  const char* label = model.page + 1 < howToPages() ? "NEXT" : "DONE";
+  addActionButton(screen, label, ActionHowToNext, screen.takeBottom(toybox::kPillHeight, toybox::kGutter));
+}
+
+void buildBoard(toybox::Screen& screen, const BoardModel& model) {
+  chrome(screen, "BACKGAMMON");
+  fui::Rect board = fui::makeRect(kBoardLeft, kBoardTop, kBoardWidth, kBoardHeight);
+  screen.target().fill(fui::makeRect(kBoardLeft + kBoardWidth / 2 - kBarWidth / 2, kBoardTop, kBarWidth,
+                                     kBoardHeight),
+                       fui::Paint::dither(fui::Color::LightGray));
+
+  for (int i = 0; i < backgammon::kPoints; ++i) {
+    fui::Rect r = pointRectImpl(i);
+    const bool top = r.y == kBoardTop;
+    const int cx = r.x + r.width / 2;
+    const int tipY = top ? r.bottom() - 1 : r.y;
+    const int baseY = top ? r.y : r.bottom() - 1;
+    const fui::Paint paint = fui::Paint::solid((i & 1) == 0 ? fui::Color::Black : fui::Color::White);
+    screen.target().triangle(fui::Point{static_cast<int16_t>(cx), static_cast<int16_t>(tipY)},
+                             fui::Point{static_cast<int16_t>(r.x), static_cast<int16_t>(baseY)},
+                             fui::Point{static_cast<int16_t>(r.right() - 1), static_cast<int16_t>(baseY)}, paint);
+  }
+
+  for (int i = 1; i < backgammon::kPoints; i += 2) {
+    const fui::Rect r = pointRectImpl(i);
+    const bool top = r.y == kBoardTop;
+    const fui::Point tip{static_cast<int16_t>(r.x + r.width / 2),
+                         static_cast<int16_t>(top ? r.bottom() - 1 : r.y)};
+    const int16_t baseY = static_cast<int16_t>(top ? r.y : r.bottom() - 1);
+    const fui::Point left{r.x, baseY};
+    const fui::Point right{static_cast<int16_t>(r.right() - 1), baseY};
+    const fui::Paint ink = fui::Paint::solid(fui::Color::Black);
+    screen.target().line(tip, left, toybox::kHairline, ink);
+    screen.target().line(tip, right, toybox::kHairline, ink);
+    screen.target().line(left, right, toybox::kHairline, ink);
+  }
+  screen.target().stroke(board, fui::Paint::solid(fui::Color::Black), toybox::kRule);
+
+  for (int i = 0; i < backgammon::kPoints; ++i) {
+    const fui::Rect r = pointRectImpl(i);
+    const int count = backgammon::onPoint(model.game, i, backgammon::kWhite) +
+                      backgammon::onPoint(model.game, i, backgammon::kBlack);
+    const bool white = model.game.point[i] > 0;
+    const int spacing = count > 5 ? 136 / (count - 1) : 30;
+    for (int n = 0; n < count; ++n) {
+      const int cy = r.y == kBoardTop ? r.y + 18 + n * spacing : r.bottom() - 18 - n * spacing;
+      checker(screen, static_cast<int16_t>(r.x + r.width / 2), static_cast<int16_t>(cy), white);
+    }
+  }
+
+  const int16_t barX = kBoardLeft + kBoardWidth / 2;
+  const int whiteBar = backgammon::barCount(model.game, backgammon::kWhite);
+  const int blackBar = backgammon::barCount(model.game, backgammon::kBlack);
+  const int whiteSpacing = whiteBar > 5 ? 136 / (whiteBar - 1) : 30;
+  const int blackSpacing = blackBar > 5 ? 136 / (blackBar - 1) : 30;
+  for (int n = 0; n < whiteBar; ++n) {
+    checker(screen, barX, static_cast<int16_t>(kBoardTop + kBoardHeight / 2 - 18 - n * whiteSpacing), true);
+  }
+  for (int n = 0; n < blackBar; ++n) {
+    checker(screen, barX, static_cast<int16_t>(kBoardTop + kBoardHeight / 2 + 18 + n * blackSpacing), false);
+  }
+
+  if (model.picked >= backgammon::kFromBar) {
+    const fui::Rect selected = model.picked == backgammon::kFromBar
+                                   ? fui::makeRect(barX - kBarWidth / 2, kBoardTop, kBarWidth, kBoardHeight)
+                                   : pointRectImpl(model.picked);
+    screen.target().stroke(selected, fui::Paint::solid(fui::Color::White), 5);
+    screen.target().stroke(selected, fui::Paint::solid(fui::Color::Black), 2);
+    int points[backgammon::kMaxMoves];
+    const int count = backgammon::destinations(model.game, model.picked, points, backgammon::kMaxMoves);
+    for (int i = 0; i < count; ++i) {
+      if (points[i] == backgammon::kBearOff) {
+        fui::TextStyle offTarget;
+        offTarget.font = toybox::kTileFont;
+        offTarget.align = fui::TextAlign::Center;
+        screen.target().text(fui::makeRect(746, 238, 54, 28), "OFF", offTarget);
+      } else {
+        const fui::Rect r = pointRectImpl(points[i]);
+        const int y = r.y == kBoardTop ? r.bottom() - 18 : r.y + 18;
+        toybox::disc(screen, static_cast<int16_t>(r.x + r.width / 2), static_cast<int16_t>(y), 9,
+                     fui::Color::White);
+        toybox::disc(screen, static_cast<int16_t>(r.x + r.width / 2), static_cast<int16_t>(y), 6,
+                     fui::Color::Black);
+      }
+    }
+  }
+
+  if (model.computerTurn && model.computerDestination >= 0 &&
+      model.computerDestination < backgammon::kPoints) {
+    const fui::Rect destination = pointRectImpl(model.computerDestination);
+    screen.target().stroke(destination, fui::Paint::solid(fui::Color::White), 5);
+    screen.target().stroke(destination, fui::Paint::solid(fui::Color::Black), 2);
+  } else if (model.computerTurn && model.computerDestination == backgammon::kBearOff) {
+    const fui::Rect destination = fui::makeRect(746, 238, 54, 28);
+    screen.target().stroke(destination, fui::Paint::solid(fui::Color::Black), 2);
+    fui::TextStyle offTarget;
+    offTarget.font = toybox::kTileFont;
+    offTarget.align = fui::TextAlign::Center;
+    screen.target().text(destination, "OFF", offTarget);
+  }
+
+  char off[32];
+  std::snprintf(off, sizeof(off), "OFF %d / %d", model.game.whiteOff, model.game.blackOff);
+  fui::TextStyle offStyle;
+  offStyle.font = toybox::kUiFont;
+  offStyle.align = fui::TextAlign::Left;
+  screen.target().text(fui::makeRect(kBoardLeft, 430, 180, 28), off, offStyle);
+
+  char status[80];
+  if (model.computerError) {
+    std::snprintf(status, sizeof(status), "COMPUTER ERROR - BACK");
+  } else if (model.computerTurn) {
+    std::snprintf(status, sizeof(status), "CPU DICE %d %d", model.computerDieA, model.computerDieB);
+  } else if (model.game.diceCount == 0) {
+    std::snprintf(status, sizeof(status), model.yourTurn ? "YOUR TURN: ROLL" : "OPPONENT'S TURN");
+  } else {
+    int used = std::snprintf(status, sizeof(status), "DICE");
+    for (int i = 0; i < model.game.diceCount && used > 0 && used < static_cast<int>(sizeof(status)); ++i) {
+      used += std::snprintf(status + used, sizeof(status) - used, " %d", model.game.dice[i]);
+    }
+  }
+  fui::TextStyle style;
+  style.font = model.game.diceCount > 0 || model.computerTurn ? toybox::kUiFont : toybox::kTileFont;
+  const bool canRoll = !model.computerTurn && !model.computerError && model.game.diceCount == 0 && model.yourTurn;
+  style.align = canRoll ? fui::TextAlign::Center : fui::TextAlign::Right;
+  screen.target().text(fui::makeRect(230, 430, canRoll ? 400 : 500, 28), status, style);
+  if (canRoll) addActionButton(screen, "ROLL", ActionRoll, fui::makeRect(660, 426, 120, 40));
+}
+
+void buildResult(toybox::Screen& screen, const ResultModel& model) {
+  chrome(screen, "BACKGAMMON");
+  const bool won = (model.seat == backgammon::kWhite && model.outcome == backgammon::Outcome::WhiteWins) ||
+                   (model.seat == backgammon::kBlack && model.outcome == backgammon::Outcome::BlackWins);
+  addActionButton(screen, "DONE", ActionDone, screen.takeBottom(toybox::kPillHeight, toybox::kGutter));
+  addActionButton(screen, "AGAIN", ActionAgain, screen.takeBottom(toybox::kPillHeight, toybox::kGutter));
+  fui::TextStyle style;
+  style.font = toybox::kDisplayFont;
+  style.align = fui::TextAlign::Center;
+  screen.target().text(screen.contentRect(), won ? "YOU WIN" : "THEY WIN", style);
+}
+
+}  // namespace bgui
