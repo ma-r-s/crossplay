@@ -93,6 +93,20 @@ void buildMenu(toybox::Screen& screen, const MenuModel& model) {
   screen.list(list);
 }
 
+void buildDifficulty(toybox::Screen& screen) {
+  chrome(screen, "DIFFICULTY");
+  fui::ListItem rows[3] = {};
+  rows[0].label = "EASY";
+  rows[1].label = "MEDIUM";
+  rows[2].label = "HARD";
+  for (int i = 0; i < 3; ++i) rows[i].actionValue = static_cast<int16_t>(i);
+  fui::ListProps list;
+  list.items = rows;
+  list.count = 3;
+  list.action = ActionDifficulty;
+  screen.list(list);
+}
+
 int howToPages() { return 3; }
 
 namespace {
@@ -238,7 +252,18 @@ void buildBoard(toybox::Screen& screen, const BoardModel& model) {
   if (model.computerError) {
     std::snprintf(status, sizeof(status), "COMPUTER ERROR - BACK");
   } else if (model.computerTurn) {
-    std::snprintf(status, sizeof(status), "CPU DICE %d %d", model.computerDieA, model.computerDieB);
+    if (model.game.diceCount > 0) {
+      int used = std::snprintf(status, sizeof(status), "CPU DICE");
+      for (int i = 0; i < model.game.diceCount && used > 0 && used < static_cast<int>(sizeof(status)); ++i) {
+        used += std::snprintf(status + used, sizeof(status) - used, " %d", model.game.dice[i]);
+      }
+    } else if (model.computerDestination == -2) {
+      std::snprintf(status, sizeof(status), model.computerDieA == model.computerDieB
+                        ? "CPU DICE %d %d %d %d" : "CPU DICE %d %d",
+                    model.computerDieA, model.computerDieB, model.computerDieA, model.computerDieB);
+    } else {
+      std::snprintf(status, sizeof(status), "CPU TURN DONE");
+    }
   } else if (model.game.diceCount == 0) {
     std::snprintf(status, sizeof(status), model.yourTurn ? "YOUR TURN: ROLL" : "OPPONENT'S TURN");
   } else {

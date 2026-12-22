@@ -19147,6 +19147,9 @@ void testBackgammonComputerTurn() {
   model.computerTurn = true;
   model.computerDieA = 4;
   model.computerDieB = 6;
+  model.game.diceCount = 2;
+  model.game.dice[0] = 4;
+  model.game.dice[1] = 6;
   model.computerDestination = 17;
   bgui::buildBoard(screen, model);
   bool diceFound = false;
@@ -19165,12 +19168,76 @@ void testBackgammonComputerTurn() {
   CHECK(outlined);
 }
 
+void testBackgammonComputerDice() {
+  for (int count = 4; count >= 0; --count) {
+    FakeTarget target;
+    toybox::Interactions interactions;
+    fui::DeviceContext ctx{};
+    ctx.width = 800;
+    ctx.height = 480;
+    const fui::InputSnapshot noInput{};
+    toybox::Frame frame(target, ctx, noInput, interactions);
+    toybox::Screen screen(frame);
+    bgui::BoardModel model;
+    model.computerTurn = true;
+    model.computerDieA = 3;
+    model.computerDieB = 3;
+    model.computerDestination = count == 0 ? 1 : -2;
+    model.game.diceCount = static_cast<uint8_t>(count);
+    for (int i = 0; i < count; ++i) model.game.dice[i] = 3;
+    bgui::buildBoard(screen, model);
+    std::string expected = count == 0 ? "CPU TURN DONE" : "CPU DICE";
+    for (int i = 0; i < count; ++i) expected += " 3";
+    bool found = false;
+    for (const auto& text : target.texts) if (text.text == expected) found = true;
+    CHECK(found);
+  }
+  FakeTarget target;
+  toybox::Interactions interactions;
+  fui::DeviceContext ctx{};
+  ctx.width = 800;
+  ctx.height = 480;
+  const fui::InputSnapshot noInput{};
+  toybox::Frame frame(target, ctx, noInput, interactions);
+  toybox::Screen screen(frame);
+  bgui::BoardModel blocked;
+  blocked.computerTurn = true;
+  blocked.computerDieA = blocked.computerDieB = 2;
+  bgui::buildBoard(screen, blocked);
+  bool found = false;
+  for (const auto& text : target.texts) if (text.text == "CPU DICE 2 2 2 2") found = true;
+  CHECK(found);
+}
+
+void testBackgammonDifficulty() {
+  FakeTarget target;
+  toybox::Interactions interactions;
+  fui::DeviceContext ctx{};
+  ctx.width = 800;
+  ctx.height = 480;
+  const fui::InputSnapshot noInput{};
+  toybox::Frame frame(target, ctx, noInput, interactions);
+  toybox::Screen screen(frame);
+  bgui::buildDifficulty(screen);
+  for (int value = 0; value < 3; ++value) {
+    bool found = false;
+    for (size_t i = 0; i < interactions.count(); ++i) {
+      const auto& item = interactions.data()[i];
+      if (item.action == bgui::ActionDifficulty && item.value == value &&
+          item.rect.width > 0 && item.rect.height > 0) found = true;
+    }
+    CHECK(found);
+  }
+}
+
 int main() {
   testBackgammonCheckersContrast();
   testBackgammonBoardGeometry();
   testBackgammonSelection();
   testBackgammonDiceText();
   testBackgammonComputerTurn();
+  testBackgammonComputerDice();
+  testBackgammonDifficulty();
   weathertest::mainDrawsTheWeekAndOnlyTheGearIsTappable();
   weathertest::mainSaysWhatTheRadioDidAndWhenInFull();
   weathertest::mainDrawsOnlyTheDaysItHas();

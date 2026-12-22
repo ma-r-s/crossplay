@@ -88,6 +88,37 @@ int main() {
   game.point[19] = -15;
   CHECK(plausible(game));
 
+  game = {};
+  game.turn = kBlack;
+  game.point[5] = -2;
+  game.point[10] = -2;
+  game.point[8] = 1;
+  roll(game, 2, 3);
+  Move easy{};
+  Move medium{};
+  Move hard{};
+  CHECK(chooseComputerMove(game, Difficulty::Easy, easy));
+  CHECK(chooseComputerMove(game, Difficulty::Medium, medium));
+  CHECK(chooseComputerMove(game, Difficulty::Hard, hard));
+  CHECK(easy.from == 5 && easy.to == 3);
+  CHECK(medium.from == 10 && medium.to == 8);
+  CHECK(hard.from == 10 && hard.to == 8);
+  CHECK(backgammon::back(Screen::Difficulty) == Screen::Menu);
+
+  game = {};
+  game.turn = kBlack;
+  game.blackOff = 11;
+  game.whiteOff = 14;
+  game.point[2] = -2;
+  game.point[3] = -2;
+  game.point[0] = 1;
+  CHECK(plausible(game));
+  roll(game, 1, 3);
+  CHECK(chooseComputerMove(game, Difficulty::Medium, medium));
+  CHECK(chooseComputerMove(game, Difficulty::Hard, hard));
+  CHECK(medium.from == 2 && medium.to == kBearOff);
+  CHECK(hard.from == 3 && hard.to == 0);
+
   start(game);
   game.turn = kBlack;
   ComputerTurn computer;

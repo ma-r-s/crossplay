@@ -116,7 +116,7 @@ void BackgammonActivity::takeComputerTurn() {
   bg::ComputerTurn::Step step;
   {
     RenderLock lock(*this);
-    step = computer.advance(game, starting ? randomDie() : 0, starting ? randomDie() : 0);
+    step = computer.advance(game, starting ? randomDie() : 0, starting ? randomDie() : 0, difficulty);
     picked = computer.selected();
     if (step == bg::ComputerTurn::Step::Advanced) {
       ++computerGeneration;
@@ -260,7 +260,7 @@ void BackgammonActivity::gameLoop() {
     case bgui::ActionMenuRow:
       switch (static_cast<bgui::MenuRow>(event.value)) {
         case bgui::MenuRow::Play:
-          beginSoloGame();
+          goTo(bg::Screen::Difficulty);
           return;
         case bgui::MenuRow::PlayNearby:
           enterLink(linkplay::GameId::Backgammon);
@@ -271,6 +271,13 @@ void BackgammonActivity::gameLoop() {
           return;
         case bgui::MenuRow::Count:
           return;
+      }
+      return;
+    case bgui::ActionDifficulty:
+      if (event.value >= static_cast<int>(bg::Difficulty::Easy) &&
+          event.value <= static_cast<int>(bg::Difficulty::Hard)) {
+        difficulty = static_cast<bg::Difficulty>(event.value);
+        beginSoloGame();
       }
       return;
     case bgui::ActionHowToNext:
@@ -286,7 +293,7 @@ void BackgammonActivity::gameLoop() {
       return;
     case bgui::ActionAgain:
       if (inMatch()) proposeRematch();
-      else beginSoloGame();
+      else goTo(bg::Screen::Difficulty);
       return;
     case bgui::ActionDone:
       if (inMatch()) leaveLink();
@@ -325,6 +332,9 @@ void BackgammonActivity::gameRender() {
       bgui::buildHowTo(surface, model);
       break;
     }
+    case bg::Screen::Difficulty:
+      bgui::buildDifficulty(surface);
+      break;
     case bg::Screen::Board: {
       bgui::BoardModel model;
       model.game = game;

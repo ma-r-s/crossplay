@@ -42,6 +42,7 @@ class BackgammonActivity final : public linkplay::LinkActivity {
 
   backgammon::Screen screen = backgammon::Screen::Menu;
   backgammon::Game game{};
+  backgammon::Difficulty difficulty = backgammon::Difficulty::Easy;
   backgammon::ComputerTurn computer;
   uint32_t computerGeneration = 0;
   std::atomic<uint32_t> computerPainted{0};

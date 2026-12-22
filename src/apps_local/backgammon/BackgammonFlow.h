@@ -4,7 +4,8 @@
 
 namespace backgammon {
 
-enum class Screen : uint8_t { Menu, HowTo, Board, Result };
+enum class Screen : uint8_t { Menu, Difficulty, HowTo, Board, Result };
+enum class Difficulty : uint8_t { Easy, Medium, Hard };
 
 inline Screen back(const Screen screen) {
   if (screen == Screen::HowTo) return Screen::Menu;
@@ -46,6 +47,80 @@ inline bool canPick(const Game& game, const int point) {
   return false;
 }
 
+inline int positionScore(const Game& game, const uint8_t side) {
+  if (over(game)) {
+    const bool won = (side == kWhite && game.outcome == Outcome::WhiteWins) ||
+                     (side == kBlack && game.outcome == Outcome::BlackWins);
+    return won ? 100000 : -100000;
+  }
+  int score = 0;
+  for (int player = 0; player < 2; ++player) {
+    const uint8_t current = static_cast<uint8_t>(player);
+    const int sign = current == side ? 1 : -1;
+    score += sign * (offCount(game, current) * 120 - barCount(game, current) * 65);
+    for (int point = 0; point < kPoints; ++point) {
+      const int count = onPoint(game, point, current);
+      if (count == 0) continue;
+      const int distance = current == kWhite ? kPoints - point : point + 1;
+      score -= sign * count * distance;
+      if (count >= 2) score += sign * 12;
+      if (count == 1) {
+        int threats = 0;
+        const uint8_t opponent = other(current);
+        for (int die = 1; die <= 6; ++die) {
+          const int from = opponent == kWhite ? point - die : point + die;
+          if (barCount(game, opponent) > 0) {
+            if (point == (opponent == kWhite ? die - 1 : kPoints - die)) ++threats;
+          } else if (from >= 0 && from < kPoints && onPoint(game, from, opponent) > 0) {
+            ++threats;
+          }
+        }
+        score -= sign * (5 + threats * 7);
+      }
+    }
+  }
+  return score;
+}
+
+inline int bestContinuation(const Game& game, const uint8_t side, int& budget) {
+  if (budget <= 0 || game.turn != side || over(game) || game.diceCount == 0) {
+    return positionScore(game, side);
+  }
+  --budget;
+  Move list[kMaxMoves];
+  const int count = moves(game, list);
+  if (count == 0) return positionScore(game, side);
+  int best = -1000000;
+  for (int i = 0; i < count && budget > 0; ++i) {
+    Game next = game;
+    if (!play(next, list[i])) continue;
+    const int score = bestContinuation(next, side, budget);
+    if (score > best) best = score;
+  }
+  return best == -1000000 ? positionScore(game, side) : best;
+}
+
+inline bool chooseComputerMove(const Game& game, const Difficulty difficulty, Move& chosen) {
+  Move list[kMaxMoves];
+  const int count = moves(game, list);
+  if (count == 0) return false;
+  chosen = list[0];
+  if (difficulty == Difficulty::Easy) return true;
+  int best = -1000000;
+  for (int i = 0; i < count; ++i) {
+    Game next = game;
+    if (!play(next, list[i])) continue;
+    int budget = 128;
+    const int score = difficulty == Difficulty::Hard ? bestContinuation(next, game.turn, budget)
+                                                     : positionScore(next, game.turn);
+    if (score > best) {
+      best = score;
+      chosen = list[i];
+    }
+  }
+  return best != -1000000;
+}
+
 class ComputerTurn {
  public:
   enum class Stage : uint8_t { Idle, Rolled, Selected, Moved };
@@ -59,7 +134,7 @@ class ComputerTurn {
   uint8_t dieA() const { return dieA_; }
   uint8_t dieB() const { return dieB_; }
 
-  Step advance(Game& game, const uint8_t a, const uint8_t b) {
+  Step advance(Game& game, const uint8_t a, const uint8_t b, const Difficulty difficulty = Difficulty::Easy) {
     if (stage_ == Stage::Idle) {
       dieA_ = a;
       dieB_ = b;
@@ -82,9 +157,7 @@ class ComputerTurn {
       reset();
       return Step::Finished;
     }
-    Move choices[kMaxMoves];
-    if (moves(game, choices) == 0) return Step::Error;
-    move_ = choices[0];
+    if (!chooseComputerMove(game, difficulty, move_)) return Step::Error;
     stage_ = Stage::Selected;
     return Step::Advanced;
   }

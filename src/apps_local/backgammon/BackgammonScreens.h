@@ -14,6 +14,7 @@ enum : fui::ActionId {
   ActionRoll = 3,
   ActionAgain = 4,
   ActionDone = 5,
+  ActionDifficulty = 6,
 };
 
 enum class MenuRow : int { Play = 0, PlayNearby, HowTo, Count };
@@ -48,6 +49,7 @@ struct ResultModel {
 fui::Rect pointRect(const fui::DeviceContext& device, int point);
 bool pointAt(const fui::DeviceContext& device, int x, int y, int& point);
 void buildMenu(toybox::Screen& screen, const MenuModel& model);
+void buildDifficulty(toybox::Screen& screen);
 void buildHowTo(toybox::Screen& screen, const HowToModel& model);
 void buildBoard(toybox::Screen& screen, const BoardModel& model);
 void buildResult(toybox::Screen& screen, const ResultModel& model);

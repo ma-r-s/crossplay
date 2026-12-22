@@ -1,15 +1,16 @@
 # Backgammon
 
-Open **Games > Backgammon**. Choose **Play** for a game against the device, or
-**Play Nearby** to search for another device running the same Backgammon
-protocol version. **How to Play** provides a short introduction on the device.
+Open **Games > Backgammon**. Choose **Play** and then **Easy**, **Medium** or
+**Hard** for a game against the device, or **Play Nearby** to search for
+another device running the same Backgammon protocol version. **How to Play**
+provides a short introduction on the device.
 
 ## Playing
 
 In a solo game you play white and move first. Tap **Roll**, then tap a movable
 checker and one of the marked destination points. Repeat for each available die;
-doubles give four moves. The computer displays its roll, the selected checker,
-the possible destinations and the move it makes.
+doubles give four moves. The computer displays its remaining dice, the selected
+checker, the possible destinations and the move it makes.
 
 White travels toward the lower-right home board; black travels toward the
 upper-right. A single opposing checker on a destination is hit and placed on
@@ -27,8 +28,9 @@ unfinished game is not saved.
   gammon or backgammon scoring.
 - The move generator does not enforce the rule requiring the maximum possible
   number of dice to be played, or the higher die when only one can be played.
-- The computer selects the first available move; it does not search for a
-  stronger strategy.
+- Easy selects the first available move. Medium evaluates the resulting board;
+  Hard also looks ahead through the remaining dice with a bounded search. These
+  are heuristics, not calibrated ratings or an expert backgammon engine.
 - The board is laid out for an 800 x 480 landscape display. A complete solo game
   was reported working on a physical Seeed reTerminal Sticky; nearby play and
   other devices have not been verified on hardware.
