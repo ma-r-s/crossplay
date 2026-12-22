@@ -19209,6 +19209,39 @@ void testBackgammonComputerDice() {
   CHECK(found);
 }
 
+void testBackgammonPassNotice() {
+  for (int kind = 0; kind < 3; ++kind) {
+    FakeTarget target;
+    toybox::Interactions interactions;
+    fui::DeviceContext ctx{};
+    ctx.width = 800;
+    ctx.height = 480;
+    const fui::InputSnapshot noInput{};
+    toybox::Frame frame(target, ctx, noInput, interactions);
+    toybox::Screen screen(frame);
+    bgui::BoardModel model;
+    model.yourTurn = true;
+    model.passNotice = kind != 2;
+    model.passWasYours = kind == 0;
+    model.computerTurn = kind == 2;
+    model.computerPassed = kind == 2;
+    model.game.dice[0] = model.game.dice[1] = 2;
+    model.computerDieA = model.computerDieB = 2;
+    bgui::buildBoard(screen, model);
+    const char* expected = kind == 0 ? "YOU PASS: 2 2 2 2" :
+                           kind == 1 ? "OPPONENT PASSES: 2 2 2 2" : "CPU PASSES: 2 2 2 2";
+    bool found = false;
+    for (const auto& text : target.texts) {
+      if (text.text == expected) {
+        found = true;
+        CHECK(text.width <= text.rect.width);
+      }
+      CHECK(text.text != "ROLL");
+    }
+    CHECK(found);
+  }
+}
+
 void testBackgammonDifficulty() {
   FakeTarget target;
   toybox::Interactions interactions;
@@ -19280,6 +19313,7 @@ int main() {
   testBackgammonDiceText();
   testBackgammonComputerTurn();
   testBackgammonComputerDice();
+  testBackgammonPassNotice();
   testBackgammonDifficulty();
   testBackgammonHowTo();
   weathertest::mainDrawsTheWeekAndOnlyTheGearIsTappable();

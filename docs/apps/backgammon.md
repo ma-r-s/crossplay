@@ -5,6 +5,9 @@ Open **Games > Backgammon**. Choose **Play** and then **Easy**, **Medium** or
 another device running the same Backgammon protocol version. **How to Play**
 provides a short introduction on the device.
 
+The pass-notice update changes the nearby protocol. Both devices must run the
+updated firmware to find each other for Backgammon.
+
 ## Playing
 
 In a solo game you play white and move first. Tap **Roll**, then tap a movable
@@ -16,8 +19,9 @@ White travels toward the lower-right home board; black travels toward the
 upper-right. A single opposing checker on a destination is hit and placed on
 the bar. Tap the bar to re-enter a checker before moving any other checker.
 Once all your checkers are in your home board, tap a checker and then the right
-edge marked **OFF** to bear it off. A blocked turn passes automatically. The
-first player to bear off all 15 checkers wins.
+edge marked **OFF** to bear it off. A blocked roll is shown with a pass notice
+before the turn passes automatically. In nearby games both players see the
+notice. The first player to bear off all 15 checkers wins.
 
 Back returns to the menu. The menu records completed wins and losses, but an
 unfinished game is not saved.
@@ -32,8 +36,10 @@ unfinished game is not saved.
   Hard also looks ahead through the remaining dice with a bounded search. These
   are heuristics, not calibrated ratings or an expert backgammon engine.
 - The board is laid out for an 800 x 480 landscape display. A complete solo game
-  was reported working on a physical Seeed reTerminal Sticky; nearby play and
-  other devices have not been verified on hardware.
+  was reported working on a physical Seeed reTerminal Sticky. Nearby discovery,
+  turn exchanges, hitting, re-entry, a blocked roll and leaving were tested with
+  two Sticky simulator instances; nearby play and other devices have not been
+  verified on hardware.
 
 ## Implementation and tests
 

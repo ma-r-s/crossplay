@@ -133,6 +133,7 @@ class ComputerTurn {
   int destination() const { return stage_ == Stage::Moved ? move_.to : -2; }
   uint8_t dieA() const { return dieA_; }
   uint8_t dieB() const { return dieB_; }
+  bool passed() const { return active() && passed_; }
 
   Step advance(Game& game, const uint8_t a, const uint8_t b, const Difficulty difficulty = Difficulty::Easy) {
     if (stage_ == Stage::Idle) {

@@ -38,6 +38,7 @@ void BackgammonActivity::onEnter() {
   computer.reset();
   computerError = false;
   computerWaitingPaint = false;
+  passActive = false;
   menuSelected = -1;
   loadHistory();
   requestUpdate();
@@ -89,6 +90,7 @@ void BackgammonActivity::beginSoloGame() {
   computer.reset();
   computerError = false;
   computerWaitingPaint = false;
+  passActive = false;
   seat = bg::kWhite;
   picked = -2;
   resultRecorded = false;
@@ -99,7 +101,28 @@ void BackgammonActivity::rollDice() {
   if (game.diceCount != 0) return;
   bg::roll(game, randomDie(), randomDie());
   picked = -2;
-  if (inMatch() && game.turn != seat && !play.play(game)) LOG_ERR("BACK", "could not send turn");
+  if (bg::blockedRoll(game)) showPass(true);
+  requestUpdate();
+}
+
+void BackgammonActivity::showPass(const bool wasYours) {
+  passWasYours = wasYours;
+  passActive = true;
+  passWaitingPaint = true;
+  ++passGeneration;
+}
+
+void BackgammonActivity::updatePass() {
+  if (passWaitingPaint) {
+    if (passPainted.load() != passGeneration) return;
+    passWaitingPaint = false;
+    passUntil = millis() + 1800;
+    return;
+  }
+  if (static_cast<int32_t>(millis() - passUntil) < 0) return;
+  const bool send = passWasYours && inMatch();
+  passActive = false;
+  if (send && !play.play(game)) LOG_ERR("BACK", "could not send blocked turn");
   requestUpdate();
 }
 
@@ -146,6 +169,7 @@ void BackgammonActivity::onMatchStart(const bool goesFirst) {
   seat = goesFirst ? bg::kWhite : bg::kBlack;
   resultRecorded = false;
   bg::start(game);
+  passActive = false;
   picked = -2;
   goTo(bg::Screen::Board);
 }
@@ -159,6 +183,7 @@ bool BackgammonActivity::takeOpponentState() {
   }
   game = arriving;
   picked = -2;
+  if (bg::blockedRoll(game)) showPass(false);
   return true;
 }
 
@@ -166,6 +191,7 @@ void BackgammonActivity::onRematch() { onMatchStart(play.goesFirst()); }
 
 void BackgammonActivity::onLinkEnded() {
   seat = bg::kWhite;
+  passActive = false;
   goTo(bg::Screen::Menu);
 }
 
@@ -189,6 +215,7 @@ void BackgammonActivity::gameLoop() {
     computer.reset();
     computerError = false;
     computerWaitingPaint = false;
+    passActive = false;
     picked = -2;
     goTo(bg::back(screen));
     return;
@@ -205,6 +232,10 @@ void BackgammonActivity::gameLoop() {
   }
 
   if (screen == bg::Screen::Board) {
+    if (passActive) {
+      updatePass();
+      return;
+    }
     if (inMatch()) {
       if (!linkYourTurn()) {
         if (takeOpponentState()) requestUpdate();
@@ -309,6 +340,8 @@ void BackgammonActivity::gameRender() {
 
   const bool computerFrame = screen == bg::Screen::Board && !inMatch() && computer.active();
   const uint32_t frameGeneration = computerGeneration;
+  const bool passFrame = screen == bg::Screen::Board && passActive;
+  const uint32_t passFrameGeneration = passGeneration;
   renderer.clearScreen();
   fui::GfxRendererTarget target = toybox::makeTarget(renderer);
   const fui::DeviceContext device = target.deviceContext();
@@ -344,6 +377,9 @@ void BackgammonActivity::gameRender() {
       model.picked = picked;
       model.computerTurn = !inMatch() && computer.active();
       model.computerError = computerError;
+      model.computerPassed = computer.passed();
+      model.passNotice = passActive;
+      model.passWasYours = passWasYours;
       model.computerDieA = computer.dieA();
       model.computerDieB = computer.dieB();
       model.computerDestination = computer.destination();
@@ -366,4 +402,5 @@ void BackgammonActivity::gameRender() {
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
   renderer.displayBuffer();
   if (computerFrame) computerPainted.store(frameGeneration);
+  if (passFrame) passPainted.store(passFrameGeneration);
 }

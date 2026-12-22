@@ -78,7 +78,7 @@ enum class GameId : uint16_t {
   // last move to two, which moved every field after them.
   Go = 0x0A02,
   Hex = 0x0B01,
-  Backgammon = 0x0C02,  // 0x0C01 used a different opening and turn protocol
+  Backgammon = 0x0C03,  // older versions do not communicate blocked rolls
   // Reserved for host tests, which need an id no real game will ever use.
   Test = 0xFF01,
 };

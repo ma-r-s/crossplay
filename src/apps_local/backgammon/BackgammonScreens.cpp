@@ -254,6 +254,15 @@ void buildBoard(toybox::Screen& screen, const BoardModel& model) {
   char status[80];
   if (model.computerError) {
     std::snprintf(status, sizeof(status), "COMPUTER ERROR - BACK");
+  } else if (model.passNotice || (model.computerTurn && model.computerPassed)) {
+    const uint8_t a = model.computerPassed ? model.computerDieA : model.game.dice[0];
+    const uint8_t b = model.computerPassed ? model.computerDieB : model.game.dice[1];
+    const char* message = model.computerPassed ? "CPU PASSES" : (model.passWasYours ? "YOU PASS" : "OPPONENT PASSES");
+    if (a == b) {
+      std::snprintf(status, sizeof(status), "%s: %d %d %d %d", message, a, b, a, b);
+    } else {
+      std::snprintf(status, sizeof(status), "%s: %d %d", message, a, b);
+    }
   } else if (model.computerTurn) {
     if (model.game.diceCount > 0) {
       int used = std::snprintf(status, sizeof(status), "CPU DICE");
@@ -276,8 +285,9 @@ void buildBoard(toybox::Screen& screen, const BoardModel& model) {
     }
   }
   fui::TextStyle style;
-  style.font = model.game.diceCount > 0 || model.computerTurn ? toybox::kUiFont : toybox::kTileFont;
-  const bool canRoll = !model.computerTurn && !model.computerError && model.game.diceCount == 0 && model.yourTurn;
+  style.font = model.game.diceCount > 0 || model.computerTurn || model.passNotice ? toybox::kUiFont : toybox::kTileFont;
+  const bool canRoll = !model.passNotice && !model.computerTurn && !model.computerError &&
+                       model.game.diceCount == 0 && model.yourTurn;
   style.align = canRoll ? fui::TextAlign::Center : fui::TextAlign::Right;
   screen.target().text(fui::makeRect(230, 430, canRoll ? 400 : 500, 28), status, style);
   if (canRoll) addActionButton(screen, "ROLL", ActionRoll, fui::makeRect(660, 426, 120, 40));

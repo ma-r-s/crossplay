@@ -10,6 +10,7 @@ constexpr uint8_t kWhite = 0;
 constexpr uint8_t kBlack = 1;
 constexpr int8_t kFromBar = -1;
 constexpr int8_t kBearOff = 24;
+constexpr int8_t kBlockedRoll = -3;
 
 enum class Outcome : uint8_t { Running, WhiteWins, BlackWins };
 
@@ -258,7 +259,13 @@ inline void roll(Game& game, const uint8_t a, const uint8_t b) {
   if (moves(game, available) == 0) {
     game.diceCount = 0;
     game.turn = other(game.turn);
+    game.lastFrom = kBlockedRoll;
+    game.lastTo = kBlockedRoll;
   }
+}
+
+inline bool blockedRoll(const Game& game) {
+  return game.diceCount == 0 && game.lastFrom == kBlockedRoll && game.lastTo == kBlockedRoll;
 }
 
 inline bool plausible(const Game& game) {
@@ -273,7 +280,10 @@ inline bool plausible(const Game& game) {
     if (game.point[i] < 0) black -= game.point[i];
   }
   if (white != 15 || black != 15) return false;
-  return game.diceCount <= 4;
+  if (game.diceCount > 4) return false;
+  if (blockedRoll(game) &&
+      (game.dice[0] < 1 || game.dice[0] > 6 || game.dice[1] < 1 || game.dice[1] > 6)) return false;
+  return true;
 }
 
 }  // namespace backgammon

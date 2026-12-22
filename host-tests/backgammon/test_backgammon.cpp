@@ -54,6 +54,16 @@ int main() {
   game.point[1] = -2;
   roll(game, 1, 2);
   CHECK(game.turn == kBlack && game.diceCount == 0);
+  CHECK(blockedRoll(game) && game.dice[0] == 1 && game.dice[1] == 2);
+  roll(game, 3, 4);
+  CHECK(!blockedRoll(game));
+
+  game = {};
+  game.turn = kWhite;
+  game.whiteBar = 1;
+  game.point[1] = -2;
+  roll(game, 2, 2);
+  CHECK(blockedRoll(game) && game.dice[0] == 2 && game.dice[1] == 2);
 
   game = {};
   game.turn = kWhite;
@@ -160,8 +170,10 @@ int main() {
   game.point[22] = 2;
   CHECK(computer.advance(game, 1, 2) == Step::Advanced);
   CHECK(computer.active() && computer.stage() == Stage::Rolled && game.turn == kWhite);
+  CHECK(computer.passed());
   CHECK(computer.dieA() == 1 && computer.dieB() == 2);
   CHECK(computer.advance(game, 0, 0) == Step::Finished && !computer.active());
+  CHECK(!computer.passed());
 
   game = {};
   game.turn = kBlack;

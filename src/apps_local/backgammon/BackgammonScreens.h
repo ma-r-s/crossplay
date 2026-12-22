@@ -35,6 +35,9 @@ struct BoardModel {
   int picked = -2;
   bool computerTurn = false;
   bool computerError = false;
+  bool computerPassed = false;
+  bool passNotice = false;
+  bool passWasYours = false;
   uint8_t computerDieA = 0;
   uint8_t computerDieB = 0;
   int computerDestination = -2;

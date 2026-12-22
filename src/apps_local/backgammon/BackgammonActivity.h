@@ -36,6 +36,8 @@ class BackgammonActivity final : public linkplay::LinkActivity {
   void beginSoloGame();
   void goTo(backgammon::Screen next);
   void rollDice();
+  void showPass(bool wasYours);
+  void updatePass();
   void takeComputerTurn();
   void loadHistory();
   void recordResult();
@@ -49,6 +51,12 @@ class BackgammonActivity final : public linkplay::LinkActivity {
   uint32_t computerNextAt = 0;
   bool computerWaitingPaint = false;
   bool computerError = false;
+  uint32_t passGeneration = 0;
+  std::atomic<uint32_t> passPainted{0};
+  uint32_t passUntil = 0;
+  bool passActive = false;
+  bool passWaitingPaint = false;
+  bool passWasYours = false;
   int picked = -2;
   int howToPage = 0;
   int menuSelected = -1;
