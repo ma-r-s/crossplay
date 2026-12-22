@@ -17,15 +17,18 @@ enum : fui::ActionId {
   ActionDifficulty = 6,
 };
 
-enum class MenuRow : int { Play = 0, PlayNearby, HowTo, Count };
+enum class MenuRow : int { Continue = 0, Play, PlayNearby, HowTo, Count };
 
 struct MenuModel {
   int wins = 0;
   int losses = 0;
   int selected = -1;
+  bool canContinue = false;
 };
 
-struct HowToModel { int page = 0; };
+struct HowToModel {
+  int page = 0;
+};
 
 struct BoardModel {
   backgammon::Game game{};
@@ -41,6 +44,12 @@ struct BoardModel {
   uint8_t computerDieA = 0;
   uint8_t computerDieB = 0;
   int computerDestination = -2;
+  uint8_t openingWhite = 0;
+  uint8_t openingBlack = 0;
+  bool openingNotice = false;
+  bool syncing = false;
+  bool syncError = false;
+  bool saveError = false;
 };
 
 struct ResultModel {

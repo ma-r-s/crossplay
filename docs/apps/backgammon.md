@@ -5,13 +5,15 @@ Open **Games > Backgammon**. Choose **Play** and then **Easy**, **Medium** or
 another device running the same Backgammon protocol version. **How to Play**
 provides a short introduction on the device.
 
-The pass-notice update changes the nearby protocol. Both devices must run the
-updated firmware to find each other for Backgammon.
+The opening roll and saved-game update changes the nearby protocol. Both devices
+must run the updated firmware to find each other for Backgammon.
 
 ## Playing
 
-In a solo game you play white and move first. Tap **Roll**, then tap a movable
-checker and one of the marked destination points. Repeat for each available die;
+In a solo game you play white. At the start, each side rolls one die; ties are
+rerolled, and the higher roller plays first using both opening dice. This also
+applies to nearby games. Tap a movable checker and one of the marked destination
+points. On subsequent turns, tap **Roll** first. Repeat for each available die;
 doubles give four moves. The computer displays its remaining dice, the selected
 checker, the possible destinations and the move it makes.
 
@@ -23,13 +25,17 @@ edge marked **OFF** to bear it off. A blocked roll is shown with a pass notice
 before the turn passes automatically. In nearby games both players see the
 notice. The first player to bear off all 15 checkers wins.
 
-Back returns to the menu. The menu records completed wins and losses, but an
-unfinished game is not saved.
+Back returns to the menu. An unfinished game is saved on the SD card, including
+the remaining dice and difficulty, and **Continue Game** resumes it after
+returning to the menu or waking the device. There is one save slot; starting a
+new game replaces the previous saved game. For a nearby game, both players
+choose **Continue Game** to reconnect; the devices check that their saved games
+match and synchronize the newer position. Completed games are removed from the
+slot, and the menu records wins and losses.
 
 ## Current limitations
 
-- White always starts; there is no opening roll, doubling cube, match score,
-  gammon or backgammon scoring.
+- There is no doubling cube, match score, gammon or backgammon scoring.
 - The move generator does not enforce the rule requiring the maximum possible
   number of dice to be played, or the higher die when only one can be played.
 - Easy selects the first available move. Medium evaluates the resulting board;

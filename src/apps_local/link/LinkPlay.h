@@ -78,7 +78,8 @@ enum class GameId : uint16_t {
   // last move to two, which moved every field after them.
   Go = 0x0A02,
   Hex = 0x0B01,
-  Backgammon = 0x0C03,  // older versions do not communicate blocked rolls
+  Backgammon = 0x0C04,        // opening roll and resumable shared state
+  BackgammonResume = 0x0C05,  // resume searches never pair with a new game
   // Reserved for host tests, which need an id no real game will ever use.
   Test = 0xFF01,
 };
@@ -94,9 +95,9 @@ enum class GameId : uint16_t {
 // guard, but it turns a silent protocol bug into a compile error, and the
 // alternative is nothing.
 constexpr GameId kAllGameIds[] = {
-    GameId::Chess,        GameId::ConnectFour, GameId::Battleship, GameId::Jaipur, GameId::Checkers, GameId::Yahtzee,
-    GameId::Knucklebones, GameId::SeaSalt,     GameId::ToyBattle,  GameId::Go,     GameId::Hex,
-    GameId::Backgammon,   GameId::Test,
+    GameId::Chess,   GameId::ConnectFour,  GameId::Battleship,       GameId::Jaipur,    GameId::Checkers,
+    GameId::Yahtzee, GameId::Knucklebones, GameId::SeaSalt,          GameId::ToyBattle, GameId::Go,
+    GameId::Hex,     GameId::Backgammon,   GameId::BackgammonResume, GameId::Test,
 };
 
 constexpr bool gameIdsAreDistinct() {

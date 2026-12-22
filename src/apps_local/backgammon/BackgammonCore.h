@@ -66,13 +66,9 @@ inline int onPoint(const Game& game, const int point, const uint8_t side) {
   return side == kWhite ? (value > 0 ? value : 0) : (value < 0 ? -value : 0);
 }
 
-inline int offCount(const Game& game, const uint8_t side) {
-  return side == kWhite ? game.whiteOff : game.blackOff;
-}
+inline int offCount(const Game& game, const uint8_t side) { return side == kWhite ? game.whiteOff : game.blackOff; }
 
-inline int barCount(const Game& game, const uint8_t side) {
-  return side == kWhite ? game.whiteBar : game.blackBar;
-}
+inline int barCount(const Game& game, const uint8_t side) { return side == kWhite ? game.whiteBar : game.blackBar; }
 
 inline bool canEnter(const Game& game, const int point, const uint8_t side) {
   if (point < 0 || point >= kPoints) return false;
@@ -87,21 +83,25 @@ inline bool canEnter(const Game& game, const int point, const uint8_t side) {
 inline bool allHome(const Game& game, const uint8_t side) {
   if (barCount(game, side) != 0) return false;
   if (side == kWhite) {
-    for (int i = 0; i < 18; ++i) if (game.point[i] > 0) return false;
+    for (int i = 0; i < 18; ++i)
+      if (game.point[i] > 0) return false;
   } else {
-    for (int i = 6; i < kPoints; ++i) if (game.point[i] < 0) return false;
+    for (int i = 6; i < kPoints; ++i)
+      if (game.point[i] < 0) return false;
   }
   return true;
 }
 
 inline bool hasDie(const Game& game, const uint8_t die) {
-  for (int i = 0; i < game.diceCount; ++i) if (game.dice[i] == die) return true;
+  for (int i = 0; i < game.diceCount; ++i)
+    if (game.dice[i] == die) return true;
   return false;
 }
 
 inline int highestDie(const Game& game) {
   int highest = 0;
-  for (int i = 0; i < game.diceCount; ++i) if (game.dice[i] > highest) highest = game.dice[i];
+  for (int i = 0; i < game.diceCount; ++i)
+    if (game.dice[i] > highest) highest = game.dice[i];
   return highest;
 }
 
@@ -138,16 +138,18 @@ inline int moves(const Game& game, Move* out) {
       if (to >= 0 && to < kPoints) {
         if (!legalDestination(game, to, side)) continue;
         out[count++] = {static_cast<int8_t>(from), static_cast<int8_t>(to), die,
-                         static_cast<uint8_t>((game.point[to] == (side == kWhite ? -1 : 1)) ? 1 : 0)};
+                        static_cast<uint8_t>((game.point[to] == (side == kWhite ? -1 : 1)) ? 1 : 0)};
       } else if (to >= kPoints && side == kWhite && allHome(game, kWhite)) {
         bool exact = false;
-        for (int p = 18; p < from; ++p) if (game.point[p] > 0) exact = true;
+        for (int p = 18; p < from; ++p)
+          if (game.point[p] > 0) exact = true;
         if (to == kPoints || (to > kPoints && !exact)) {
           out[count++] = {static_cast<int8_t>(from), kBearOff, die, 0u};
         }
       } else if (to < 0 && side == kBlack && allHome(game, kBlack)) {
         bool exact = false;
-        for (int p = from + 1; p < 6; ++p) if (game.point[p] < 0) exact = true;
+        for (int p = from + 1; p < 6; ++p)
+          if (game.point[p] < 0) exact = true;
         if (to == -1 || (to < -1 && !exact)) {
           out[count++] = {static_cast<int8_t>(from), kBearOff, die, 0u};
         }
@@ -184,12 +186,14 @@ inline bool play(Game& game, const Move& move) {
       if (side == kWhite) {
         if (move.from + move.die < kPoints) return false;
         if (move.from + move.die > kPoints) {
-          for (int p = 18; p < move.from; ++p) if (game.point[p] > 0) return false;
+          for (int p = 18; p < move.from; ++p)
+            if (game.point[p] > 0) return false;
         }
       } else {
         if (move.from - move.die >= 0) return false;
         if (move.from - move.die < -1) {
-          for (int p = move.from + 1; p < 6; ++p) if (game.point[p] < 0) return false;
+          for (int p = move.from + 1; p < 6; ++p)
+            if (game.point[p] < 0) return false;
         }
       }
     } else {
@@ -202,7 +206,10 @@ inline bool play(Game& game, const Move& move) {
     const int to = move.to;
     if (game.point[to] == (side == kWhite ? -1 : 1)) {
       game.point[to] = side == kWhite ? 1 : -1;
-      if (side == kWhite) ++game.blackBar; else ++game.whiteBar;
+      if (side == kWhite)
+        ++game.blackBar;
+      else
+        ++game.whiteBar;
     } else {
       game.point[to] += side == kWhite ? 1 : -1;
     }
@@ -212,12 +219,18 @@ inline bool play(Game& game, const Move& move) {
       --game.blackBar;
   } else if (move.to == kBearOff) {
     game.point[move.from] += side == kWhite ? -1 : 1;
-    if (side == kWhite) ++game.whiteOff; else ++game.blackOff;
+    if (side == kWhite)
+      ++game.whiteOff;
+    else
+      ++game.blackOff;
   } else {
     game.point[move.from] += side == kWhite ? -1 : 1;
     if (game.point[move.to] == (side == kWhite ? -1 : 1)) {
       game.point[move.to] = side == kWhite ? 1 : -1;
-      if (side == kWhite) ++game.blackBar; else ++game.whiteBar;
+      if (side == kWhite)
+        ++game.blackBar;
+      else
+        ++game.whiteBar;
     } else {
       game.point[move.to] += side == kWhite ? 1 : -1;
     }
@@ -264,6 +277,14 @@ inline void roll(Game& game, const uint8_t a, const uint8_t b) {
   }
 }
 
+// Each side rolls one die; a tie requires another opening roll.
+inline bool openingRoll(Game& game, const uint8_t white, const uint8_t black) {
+  if (white < 1 || white > 6 || black < 1 || black > 6 || white == black) return false;
+  game.turn = white > black ? kWhite : kBlack;
+  roll(game, white, black);
+  return true;
+}
+
 inline bool blockedRoll(const Game& game) {
   return game.diceCount == 0 && game.lastFrom == kBlockedRoll && game.lastTo == kBlockedRoll;
 }
@@ -281,8 +302,12 @@ inline bool plausible(const Game& game) {
   }
   if (white != 15 || black != 15) return false;
   if (game.diceCount > 4) return false;
-  if (blockedRoll(game) &&
-      (game.dice[0] < 1 || game.dice[0] > 6 || game.dice[1] < 1 || game.dice[1] > 6)) return false;
+  for (int i = 0; i < game.diceCount; ++i) {
+    if (game.dice[i] < 1 || game.dice[i] > 6) return false;
+  }
+  if (game.outcome != Outcome::Running && game.outcome != Outcome::WhiteWins && game.outcome != Outcome::BlackWins)
+    return false;
+  if (blockedRoll(game) && (game.dice[0] < 1 || game.dice[0] > 6 || game.dice[1] < 1 || game.dice[1] > 6)) return false;
   return true;
 }
 

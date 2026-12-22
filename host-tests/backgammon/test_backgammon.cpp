@@ -1,26 +1,129 @@
 #include <cstdio>
+#include <initializer_list>
+#include <type_traits>
 
 #include "BackgammonCore.h"
 #include "BackgammonFlow.h"
+#include "BackgammonSave.h"
 
 using namespace backgammon;
 
 static int checks = 0;
 static int failures = 0;
 
-#define CHECK(cond) \
-  do { \
-    ++checks; \
+#define CHECK(cond)                                                                      \
+  do {                                                                                   \
+    ++checks;                                                                            \
     if (!(cond)) std::printf("FAIL %s:%d  %s\n", __FILE__, __LINE__, #cond), ++failures; \
   } while (0)
 
+static_assert(std::has_unique_object_representations<SharedGame>::value, "shared state must not contain padding");
+static_assert(std::has_unique_object_representations<SavedGame>::value, "saved state must not contain padding");
+
+static void testSynchronization(const uint8_t hostSeat, const uint8_t firstTurn, const bool resume,
+                                const bool guestHasNewerState) {
+  SharedGame host{};
+  start(host.game);
+  CHECK(openingRoll(host.game, 6, 2));
+  host.game.turn = firstTurn;
+  host.id[0] = 9;
+  host.whiteDie = 6;
+  host.blackDie = 2;
+  SharedGame guest = host;
+  if (resume && guestHasNewerState) {
+    advanceRevision(guest);
+    guest.game.point[0]--;
+    guest.game.point[1]++;
+  }
+  SyncStage hostStage = SyncStage::Answer;
+  SyncStage guestStage = SyncStage::Offer;
+  SharedGame packet = host;
+  packet.senderSeat = hostSeat;
+  packet.exchange = Exchange::Offer;
+  CHECK(synchronize(guest, packet, other(hostSeat), resume, guestStage) == SyncAction::SendAnswer);
+  packet = guest;
+  packet.senderSeat = other(hostSeat);
+  packet.exchange = Exchange::Answer;
+  CHECK(synchronize(host, packet, hostSeat, resume, hostStage) == SyncAction::SendLive);
+  CHECK(revision(host) == revision(guest));
+  CHECK(std::memcmp(&host.game, &guest.game, sizeof(Game)) == 0);
+  packet = host;
+  packet.senderSeat = hostSeat;
+  packet.exchange = Exchange::Live;
+  const SyncAction guestAction = synchronize(guest, packet, other(hostSeat), resume, guestStage);
+  if (firstTurn == hostSeat) {
+    CHECK(guestAction == SyncAction::SendReady);
+    packet = guest;
+    packet.senderSeat = other(hostSeat);
+    packet.exchange = Exchange::Ready;
+    CHECK(synchronize(host, packet, hostSeat, resume, hostStage) == SyncAction::Finish);
+  } else {
+    CHECK(guestAction == SyncAction::Finish);
+  }
+  CHECK(hostStage == SyncStage::Done && guestStage == SyncStage::Done);
+}
+
 int main() {
+  for (const uint8_t host : {kWhite, kBlack}) {
+    for (const uint8_t turn : {kWhite, kBlack}) {
+      testSynchronization(host, turn, false, false);
+      testSynchronization(host, turn, true, false);
+      testSynchronization(host, turn, true, true);
+    }
+  }
   Game game{};
   start(game);
-  const int8_t opening[kPoints] = {2, 0, 0, 0, 0, -5, 0, -3, 0, 0, 0, 5,
-                                   -5, 0, 0, 0, 3, 0, 5, 0, 0, 0, 0, -2};
+  const int8_t opening[kPoints] = {2, 0, 0, 0, 0, -5, 0, -3, 0, 0, 0, 5, -5, 0, 0, 0, 3, 0, 5, 0, 0, 0, 0, -2};
   for (int i = 0; i < kPoints; ++i) CHECK(game.point[i] == opening[i]);
   CHECK(game.turn == kWhite && plausible(game));
+
+  CHECK(!openingRoll(game, 4, 4));
+  CHECK(game.turn == kWhite && game.diceCount == 0);
+  CHECK(openingRoll(game, 2, 6));
+  CHECK(game.turn == kBlack && game.diceCount == 2 && game.dice[0] == 2 && game.dice[1] == 6);
+  ComputerTurn openingComputer;
+  CHECK(openingComputer.advance(game, 1, 1) == ComputerTurn::Step::Advanced);
+  CHECK(game.turn == kBlack && game.diceCount == 2 && game.dice[0] == 2 && game.dice[1] == 6);
+
+  SavedGame saved;
+  saved.shared.game = game;
+  saved.shared.id[0] = 1;
+  saved.shared.whiteDie = 2;
+  saved.shared.blackDie = 6;
+  CHECK(validSave(saved));
+  saved.nearby = 1;
+  saved.seat = kBlack;
+  saved.difficulty = Difficulty::Hard;
+  SavedGame restored{};
+  std::memcpy(&restored, &saved, sizeof(saved));
+  CHECK(validSave(restored) && restored.nearby == 1 && restored.seat == kBlack &&
+        restored.difficulty == Difficulty::Hard && restored.shared.game.diceCount == 2);
+  restored.version++;
+  CHECK(!validSave(restored));
+  saved.nearby = 0;
+  saved.seat = kWhite;
+  SharedGame peer = saved.shared;
+  advanceRevision(peer);
+  peer.game.point[23] = -1;
+  peer.game.point[17] = -1;
+  CHECK(reconcile(saved.shared, peer) && revision(saved.shared) == 1 && saved.shared.game.point[17] == -1);
+  peer.game.point[17] = 0;
+  CHECK(!reconcile(saved.shared, peer));
+  peer = saved.shared;
+  peer.id[0] = 2;
+  CHECK(!reconcile(saved.shared, peer));
+  SyncStage stage = SyncStage::Offer;
+  peer.senderSeat = kBlack;
+  peer.exchange = Exchange::Offer;
+  CHECK(synchronize(saved.shared, peer, kWhite, true, stage) == SyncAction::Reject);
+  CHECK(stage == SyncStage::Offer);
+  peer = saved.shared;
+  peer.senderSeat = kBlack;
+  peer.exchange = Exchange::Ready;
+  CHECK(synchronize(saved.shared, peer, kWhite, true, stage) == SyncAction::Reject);
+  CHECK(stage == SyncStage::Offer);
+  saved.shared.game.dice[0] = 0;
+  CHECK(!validSave(saved));
 
   for (int a = 1; a <= 6; ++a) {
     for (int b = 1; b <= 6; ++b) {
@@ -150,6 +253,19 @@ int main() {
   CHECK(computer.advance(game, 0, 0) == Step::Advanced);
   CHECK(computer.stage() == Stage::Moved && game.turn == kWhite);
   CHECK(computer.advance(game, 0, 0) == Step::Finished && !computer.active());
+
+  start(game);
+  game.turn = kBlack;
+  roll(game, 3, 5);
+  Move remainingMoves[kMaxMoves];
+  CHECK(moves(game, remainingMoves) > 0);
+  CHECK(play(game, remainingMoves[0]));
+  CHECK(game.turn == kBlack && game.diceCount == 1);
+  const uint8_t remainingDie = game.dice[0];
+  computer.reset();
+  CHECK(computer.advance(game, 1, 1) == Step::Advanced);
+  CHECK(game.turn == kBlack && game.diceCount == 1 && game.dice[0] == remainingDie);
+  computer.reset();
 
   start(game);
   game.turn = kBlack;

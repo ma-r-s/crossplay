@@ -46,8 +46,7 @@ fui::Rect pointRect(const fui::DeviceContext& device, int point) {
 
 bool pointAt(const fui::DeviceContext& device, int x, int y, int& point) {
   (void)device;
-  if (x >= kBoardLeft + kBoardWidth / 2 - kBarWidth / 2 &&
-      x < kBoardLeft + kBoardWidth / 2 + kBarWidth / 2 &&
+  if (x >= kBoardLeft + kBoardWidth / 2 - kBarWidth / 2 && x < kBoardLeft + kBoardWidth / 2 + kBarWidth / 2 &&
       y >= kBoardTop && y < kBoardTop + kBoardHeight) {
     point = backgammon::kFromBar;
     return true;
@@ -79,15 +78,20 @@ void buildMenu(toybox::Screen& screen, const MenuModel& model) {
                        fui::Paint::solid(fui::Color::Black));
 
   fui::ListItem rows[static_cast<int>(MenuRow::Count)] = {};
-  rows[static_cast<int>(MenuRow::Play)].label = "PLAY";
-  rows[static_cast<int>(MenuRow::Play)].actionValue = static_cast<int16_t>(MenuRow::Play);
-  rows[static_cast<int>(MenuRow::PlayNearby)].label = "PLAY NEARBY";
-  rows[static_cast<int>(MenuRow::PlayNearby)].actionValue = static_cast<int16_t>(MenuRow::PlayNearby);
-  rows[static_cast<int>(MenuRow::HowTo)].label = "HOW TO PLAY";
-  rows[static_cast<int>(MenuRow::HowTo)].actionValue = static_cast<int16_t>(MenuRow::HowTo);
+  int count = 0;
+  if (model.canContinue) {
+    rows[count].label = "CONTINUE GAME";
+    rows[count++].actionValue = static_cast<int16_t>(MenuRow::Continue);
+  }
+  rows[count].label = "PLAY";
+  rows[count++].actionValue = static_cast<int16_t>(MenuRow::Play);
+  rows[count].label = "PLAY NEARBY";
+  rows[count++].actionValue = static_cast<int16_t>(MenuRow::PlayNearby);
+  rows[count].label = "HOW TO PLAY";
+  rows[count++].actionValue = static_cast<int16_t>(MenuRow::HowTo);
   fui::ListProps list;
   list.items = rows;
-  list.count = static_cast<uint16_t>(MenuRow::Count);
+  list.count = static_cast<uint16_t>(count);
   list.selectedIndex = model.selected < 0 ? 0 : static_cast<int16_t>(model.selected);
   list.action = ActionMenuRow;
   screen.list(list);
@@ -150,8 +154,7 @@ void buildHowTo(toybox::Screen& screen, const HowToModel& model) {
 void buildBoard(toybox::Screen& screen, const BoardModel& model) {
   chrome(screen, "BACKGAMMON");
   fui::Rect board = fui::makeRect(kBoardLeft, kBoardTop, kBoardWidth, kBoardHeight);
-  screen.target().fill(fui::makeRect(kBoardLeft + kBoardWidth / 2 - kBarWidth / 2, kBoardTop, kBarWidth,
-                                     kBoardHeight),
+  screen.target().fill(fui::makeRect(kBoardLeft + kBoardWidth / 2 - kBarWidth / 2, kBoardTop, kBarWidth, kBoardHeight),
                        fui::Paint::dither(fui::Color::LightGray));
 
   for (int i = 0; i < backgammon::kPoints; ++i) {
@@ -169,8 +172,7 @@ void buildBoard(toybox::Screen& screen, const BoardModel& model) {
   for (int i = 1; i < backgammon::kPoints; i += 2) {
     const fui::Rect r = pointRectImpl(i);
     const bool top = r.y == kBoardTop;
-    const fui::Point tip{static_cast<int16_t>(r.x + r.width / 2),
-                         static_cast<int16_t>(top ? r.bottom() - 1 : r.y)};
+    const fui::Point tip{static_cast<int16_t>(r.x + r.width / 2), static_cast<int16_t>(top ? r.bottom() - 1 : r.y)};
     const int16_t baseY = static_cast<int16_t>(top ? r.y : r.bottom() - 1);
     const fui::Point left{r.x, baseY};
     const fui::Point right{static_cast<int16_t>(r.right() - 1), baseY};
@@ -183,8 +185,8 @@ void buildBoard(toybox::Screen& screen, const BoardModel& model) {
 
   for (int i = 0; i < backgammon::kPoints; ++i) {
     const fui::Rect r = pointRectImpl(i);
-    const int count = backgammon::onPoint(model.game, i, backgammon::kWhite) +
-                      backgammon::onPoint(model.game, i, backgammon::kBlack);
+    const int count =
+        backgammon::onPoint(model.game, i, backgammon::kWhite) + backgammon::onPoint(model.game, i, backgammon::kBlack);
     const bool white = model.game.point[i] > 0;
     const int spacing = count > 5 ? 136 / (count - 1) : 30;
     for (int n = 0; n < count; ++n) {
@@ -222,16 +224,13 @@ void buildBoard(toybox::Screen& screen, const BoardModel& model) {
       } else {
         const fui::Rect r = pointRectImpl(points[i]);
         const int y = r.y == kBoardTop ? r.bottom() - 18 : r.y + 18;
-        toybox::disc(screen, static_cast<int16_t>(r.x + r.width / 2), static_cast<int16_t>(y), 9,
-                     fui::Color::White);
-        toybox::disc(screen, static_cast<int16_t>(r.x + r.width / 2), static_cast<int16_t>(y), 6,
-                     fui::Color::Black);
+        toybox::disc(screen, static_cast<int16_t>(r.x + r.width / 2), static_cast<int16_t>(y), 9, fui::Color::White);
+        toybox::disc(screen, static_cast<int16_t>(r.x + r.width / 2), static_cast<int16_t>(y), 6, fui::Color::Black);
       }
     }
   }
 
-  if (model.computerTurn && model.computerDestination >= 0 &&
-      model.computerDestination < backgammon::kPoints) {
+  if (model.computerTurn && model.computerDestination >= 0 && model.computerDestination < backgammon::kPoints) {
     const fui::Rect destination = pointRectImpl(model.computerDestination);
     screen.target().stroke(destination, fui::Paint::solid(fui::Color::White), 5);
     screen.target().stroke(destination, fui::Paint::solid(fui::Color::Black), 2);
@@ -252,7 +251,15 @@ void buildBoard(toybox::Screen& screen, const BoardModel& model) {
   screen.target().text(fui::makeRect(kBoardLeft, 430, 180, 28), off, offStyle);
 
   char status[80];
-  if (model.computerError) {
+  if (model.syncError) {
+    std::snprintf(status, sizeof(status), "GAME SYNC FAILED - BACK");
+  } else if (model.saveError) {
+    std::snprintf(status, sizeof(status), "SAVE FAILED - CHECK SD CARD");
+  } else if (model.syncing) {
+    std::snprintf(status, sizeof(status), "SYNCHRONIZING GAME");
+  } else if (model.openingNotice) {
+    std::snprintf(status, sizeof(status), "OPENING: WHITE %d  BLACK %d", model.openingWhite, model.openingBlack);
+  } else if (model.computerError) {
     std::snprintf(status, sizeof(status), "COMPUTER ERROR - BACK");
   } else if (model.passNotice || (model.computerTurn && model.computerPassed)) {
     const uint8_t a = model.computerPassed ? model.computerDieA : model.game.dice[0];
@@ -270,8 +277,8 @@ void buildBoard(toybox::Screen& screen, const BoardModel& model) {
         used += std::snprintf(status + used, sizeof(status) - used, " %d", model.game.dice[i]);
       }
     } else if (model.computerDestination == -2) {
-      std::snprintf(status, sizeof(status), model.computerDieA == model.computerDieB
-                        ? "CPU DICE %d %d %d %d" : "CPU DICE %d %d",
+      std::snprintf(status, sizeof(status),
+                    model.computerDieA == model.computerDieB ? "CPU DICE %d %d %d %d" : "CPU DICE %d %d",
                     model.computerDieA, model.computerDieB, model.computerDieA, model.computerDieB);
     } else {
       std::snprintf(status, sizeof(status), "CPU TURN DONE");
@@ -285,9 +292,12 @@ void buildBoard(toybox::Screen& screen, const BoardModel& model) {
     }
   }
   fui::TextStyle style;
-  style.font = model.game.diceCount > 0 || model.computerTurn || model.passNotice ? toybox::kUiFont : toybox::kTileFont;
-  const bool canRoll = !model.passNotice && !model.computerTurn && !model.computerError &&
-                       model.game.diceCount == 0 && model.yourTurn;
+  style.font = model.game.diceCount > 0 || model.computerTurn || model.passNotice || model.syncError || model.syncing ||
+                       model.saveError || model.openingNotice
+                   ? toybox::kUiFont
+                   : toybox::kTileFont;
+  const bool canRoll = !model.syncing && !model.syncError && !model.passNotice && !model.computerTurn &&
+                       !model.computerError && model.game.diceCount == 0 && model.yourTurn;
   style.align = canRoll ? fui::TextAlign::Center : fui::TextAlign::Right;
   screen.target().text(fui::makeRect(230, 430, canRoll ? 400 : 500, 28), status, style);
   if (canRoll) addActionButton(screen, "ROLL", ActionRoll, fui::makeRect(660, 426, 120, 40));

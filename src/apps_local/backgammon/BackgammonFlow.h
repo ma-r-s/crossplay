@@ -34,7 +34,8 @@ inline int destinations(const Game& game, const int from, int* out, const int ca
   for (int i = 0; i < count && found < capacity; ++i) {
     if (list[i].from != from) continue;
     bool duplicate = false;
-    for (int j = 0; j < found; ++j) if (out[j] == list[i].to) duplicate = true;
+    for (int j = 0; j < found; ++j)
+      if (out[j] == list[i].to) duplicate = true;
     if (!duplicate) out[found++] = list[i].to;
   }
   return found;
@@ -43,7 +44,8 @@ inline int destinations(const Game& game, const int from, int* out, const int ca
 inline bool canPick(const Game& game, const int point) {
   Move list[kMaxMoves];
   const int count = moves(game, list);
-  for (int i = 0; i < count; ++i) if (list[i].from == point) return true;
+  for (int i = 0; i < count; ++i)
+    if (list[i].from == point) return true;
   return false;
 }
 
@@ -111,8 +113,8 @@ inline bool chooseComputerMove(const Game& game, const Difficulty difficulty, Mo
     Game next = game;
     if (!play(next, list[i])) continue;
     int budget = 128;
-    const int score = difficulty == Difficulty::Hard ? bestContinuation(next, game.turn, budget)
-                                                     : positionScore(next, game.turn);
+    const int score =
+        difficulty == Difficulty::Hard ? bestContinuation(next, game.turn, budget) : positionScore(next, game.turn);
     if (score > best) {
       best = score;
       chosen = list[i];
@@ -137,11 +139,17 @@ class ComputerTurn {
 
   Step advance(Game& game, const uint8_t a, const uint8_t b, const Difficulty difficulty = Difficulty::Easy) {
     if (stage_ == Stage::Idle) {
-      dieA_ = a;
-      dieB_ = b;
-      const uint8_t side = game.turn;
-      roll(game, a, b);
-      passed_ = game.turn != side;
+      if (game.diceCount != 0) {
+        dieA_ = game.dice[0];
+        dieB_ = game.diceCount > 1 ? game.dice[1] : game.dice[0];
+        passed_ = false;
+      } else {
+        dieA_ = a;
+        dieB_ = b;
+        const uint8_t side = game.turn;
+        roll(game, a, b);
+        passed_ = game.turn != side;
+      }
       stage_ = Stage::Rolled;
       return Step::Advanced;
     }

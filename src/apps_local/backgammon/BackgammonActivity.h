@@ -7,6 +7,7 @@
 #include "../ui/ToyboxScreen.h"
 #include "BackgammonCore.h"
 #include "BackgammonFlow.h"
+#include "BackgammonSave.h"
 
 class BackgammonActivity final : public linkplay::LinkActivity {
  public:
@@ -17,6 +18,7 @@ class BackgammonActivity final : public linkplay::LinkActivity {
 
   void onEnter() override;
   void onExit() override;
+  void prepareForSleep() override;
 
  protected:
   linkplay::PlayBase& linkState() override { return play; }
@@ -29,6 +31,7 @@ class BackgammonActivity final : public linkplay::LinkActivity {
   void onLinkEnded() override;
   bool matchGameOver() const override { return backgammon::over(game); }
   void onMatchEnded() override;
+  void onLinkPhaseChanged() override;
   void gameLoop() override;
   void gameRender() override;
 
@@ -39,11 +42,22 @@ class BackgammonActivity final : public linkplay::LinkActivity {
   void showPass(bool wasYours);
   void updatePass();
   void takeComputerTurn();
+  void startOpening();
+  void showOpening();
+  bool updateOpening();
+  void loadGame();
+  void saveGame();
+  void clearGame();
+  void changedGame();
+  bool sendState(backgammon::Exchange exchange);
+  void continueGame();
   void loadHistory();
   void recordResult();
 
   backgammon::Screen screen = backgammon::Screen::Menu;
   backgammon::Game game{};
+  backgammon::SharedGame shared{};
+  backgammon::SavedGame saved{};
   backgammon::Difficulty difficulty = backgammon::Difficulty::Easy;
   backgammon::ComputerTurn computer;
   uint32_t computerGeneration = 0;
@@ -66,8 +80,18 @@ class BackgammonActivity final : public linkplay::LinkActivity {
   int wins = 0;
   int losses = 0;
   bool resultRecorded = false;
+  bool hasSavedGame = false;
+  bool activeGame = false;
+  bool nearbyGame = false;
+  bool resumeRequested = false;
+  bool syncActive = false;
+  backgammon::SyncStage syncStage = backgammon::SyncStage::Done;
+  bool syncError = false;
+  bool saveError = false;
+  bool openingNotice = false;
+  bool openingWaitingPaint = false;
+  std::atomic<bool> openingPainted{false};
+  uint32_t openingUntil = 0;
 
-  linkplay::Play<backgammon::Game> play;
-  toybox::Interactions interactions;
-  bool interactionsReady = false;
+  linkplay::Play<backgammon::SharedGame> play;
 };

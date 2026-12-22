@@ -19084,8 +19084,9 @@ void testBackgammonSelection() {
   const fui::Rect selected = bgui::pointRect(ctx, 11);
   bool selectionOutlined = false;
   for (const auto& stroke : target.strokes) {
-    if (stroke.rect.x == selected.x && stroke.rect.y == selected.y &&
-        stroke.rect.width == selected.width && stroke.rect.height == selected.height) selectionOutlined = true;
+    if (stroke.rect.x == selected.x && stroke.rect.y == selected.y && stroke.rect.width == selected.width &&
+        stroke.rect.height == selected.height)
+      selectionOutlined = true;
   }
   CHECK(selectionOutlined);
   for (int dest : {14, 16}) {
@@ -19095,8 +19096,9 @@ void testBackgammonSelection() {
     bool marked = false;
     for (size_t i = 0; i < target.fills.size(); ++i) {
       const auto& fill = target.fills[i];
-      if (target.fillPaints[i].color == fui::Color::Black &&
-          x >= fill.x && x < fill.right() && y >= fill.y && y < fill.bottom()) marked = true;
+      if (target.fillPaints[i].color == fui::Color::Black && x >= fill.x && x < fill.right() && y >= fill.y &&
+          y < fill.bottom())
+        marked = true;
     }
     CHECK(marked);
   }
@@ -19162,8 +19164,9 @@ void testBackgammonComputerTurn() {
   const fui::Rect destination = bgui::pointRect(ctx, 17);
   bool outlined = false;
   for (const auto& stroke : target.strokes) {
-    if (stroke.rect.x == destination.x && stroke.rect.y == destination.y &&
-        stroke.rect.width == destination.width && stroke.rect.height == destination.height) outlined = true;
+    if (stroke.rect.x == destination.x && stroke.rect.y == destination.y && stroke.rect.width == destination.width &&
+        stroke.rect.height == destination.height)
+      outlined = true;
   }
   CHECK(outlined);
 }
@@ -19189,7 +19192,8 @@ void testBackgammonComputerDice() {
     std::string expected = count == 0 ? "CPU TURN DONE" : "CPU DICE";
     for (int i = 0; i < count; ++i) expected += " 3";
     bool found = false;
-    for (const auto& text : target.texts) if (text.text == expected) found = true;
+    for (const auto& text : target.texts)
+      if (text.text == expected) found = true;
     CHECK(found);
   }
   FakeTarget target;
@@ -19205,7 +19209,8 @@ void testBackgammonComputerDice() {
   blocked.computerDieA = blocked.computerDieB = 2;
   bgui::buildBoard(screen, blocked);
   bool found = false;
-  for (const auto& text : target.texts) if (text.text == "CPU DICE 2 2 2 2") found = true;
+  for (const auto& text : target.texts)
+    if (text.text == "CPU DICE 2 2 2 2") found = true;
   CHECK(found);
 }
 
@@ -19228,8 +19233,9 @@ void testBackgammonPassNotice() {
     model.game.dice[0] = model.game.dice[1] = 2;
     model.computerDieA = model.computerDieB = 2;
     bgui::buildBoard(screen, model);
-    const char* expected = kind == 0 ? "YOU PASS: 2 2 2 2" :
-                           kind == 1 ? "OPPONENT PASSES: 2 2 2 2" : "CPU PASSES: 2 2 2 2";
+    const char* expected = kind == 0   ? "YOU PASS: 2 2 2 2"
+                           : kind == 1 ? "OPPONENT PASSES: 2 2 2 2"
+                                       : "CPU PASSES: 2 2 2 2";
     bool found = false;
     for (const auto& text : target.texts) {
       if (text.text == expected) {
@@ -19256,11 +19262,59 @@ void testBackgammonDifficulty() {
     bool found = false;
     for (size_t i = 0; i < interactions.count(); ++i) {
       const auto& item = interactions.data()[i];
-      if (item.action == bgui::ActionDifficulty && item.value == value &&
-          item.rect.width > 0 && item.rect.height > 0) found = true;
+      if (item.action == bgui::ActionDifficulty && item.value == value && item.rect.width > 0 && item.rect.height > 0)
+        found = true;
     }
     CHECK(found);
   }
+}
+
+void testBackgammonContinueAndOpening() {
+  for (const bool available : {false, true}) {
+    FakeTarget target;
+    toybox::Interactions interactions;
+    fui::DeviceContext ctx{};
+    ctx.width = 800;
+    ctx.height = 480;
+    const fui::InputSnapshot noInput{};
+    toybox::Frame frame(target, ctx, noInput, interactions);
+    toybox::Screen screen(frame);
+    bgui::MenuModel model;
+    model.canContinue = available;
+    bgui::buildMenu(screen, model);
+    bool found = false;
+    bool rows[static_cast<int>(bgui::MenuRow::Count)] = {};
+    for (size_t i = 0; i < interactions.count(); ++i) {
+      const auto& item = interactions.data()[i];
+      if (item.action != bgui::ActionMenuRow) continue;
+      if (item.value == static_cast<int>(bgui::MenuRow::Continue)) found = true;
+      if (item.value >= 0 && item.value < static_cast<int>(bgui::MenuRow::Count)) {
+        rows[item.value] = item.rect.width > 0 && item.rect.height > 0 && item.rect.bottom() <= ctx.height;
+      }
+    }
+    CHECK(found == available);
+    CHECK(rows[static_cast<int>(bgui::MenuRow::Play)]);
+    CHECK(rows[static_cast<int>(bgui::MenuRow::PlayNearby)]);
+    CHECK(rows[static_cast<int>(bgui::MenuRow::HowTo)]);
+  }
+  FakeTarget target;
+  toybox::Interactions interactions;
+  fui::DeviceContext ctx{};
+  ctx.width = 800;
+  ctx.height = 480;
+  const fui::InputSnapshot noInput{};
+  toybox::Frame frame(target, ctx, noInput, interactions);
+  toybox::Screen screen(frame);
+  bgui::BoardModel model;
+  model.openingNotice = true;
+  model.openingWhite = 2;
+  model.openingBlack = 6;
+  model.game.diceCount = 2;
+  bgui::buildBoard(screen, model);
+  bool found = false;
+  for (const auto& text : target.texts)
+    if (text.text == "OPENING: WHITE 2  BLACK 6") found = true;
+  CHECK(found);
 }
 
 void testBackgammonHowTo() {
@@ -19315,6 +19369,7 @@ int main() {
   testBackgammonComputerDice();
   testBackgammonPassNotice();
   testBackgammonDifficulty();
+  testBackgammonContinueAndOpening();
   testBackgammonHowTo();
   weathertest::mainDrawsTheWeekAndOnlyTheGearIsTappable();
   weathertest::mainSaysWhatTheRadioDidAndWhenInFull();

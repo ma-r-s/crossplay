@@ -5,6 +5,11 @@
 #include <Memory.h>
 
 #include <cstdlib>
+#include <cstring>
+
+#if defined(SIMULATOR)
+#include <chrono>
+#endif
 
 #include "../Shelf.h"
 #include "../ui/Toybox.h"
@@ -21,6 +26,14 @@ uint8_t randomDie() {
   return static_cast<uint8_t>(random(1, 7));
 #else
   return static_cast<uint8_t>(std::rand() % 6 + 1);
+#endif
+}
+
+uint8_t randomByte() {
+#if defined(ARDUINO_ARCH_ESP32)
+  return static_cast<uint8_t>(random(256));
+#else
+  return static_cast<uint8_t>(std::rand() % 256);
 #endif
 }
 
@@ -41,14 +54,157 @@ void BackgammonActivity::onEnter() {
   passActive = false;
   menuSelected = -1;
   loadHistory();
+  loadGame();
   requestUpdate();
 }
 
-void BackgammonActivity::onExit() { renderer.setOrientation(GfxRenderer::Orientation::Portrait); }
+void BackgammonActivity::onExit() {
+  saveGame();
+  renderer.setOrientation(GfxRenderer::Orientation::Portrait);
+  Activity::onExit();
+}
+
+void BackgammonActivity::prepareForSleep() { saveGame(); }
 
 #if defined(ARDUINO_ARCH_ESP32) || defined(SIMULATOR)
 constexpr char kHistoryPath[] = "/.crosspoint/backgammon.sav";
+constexpr char kGamePath[] = "/.crosspoint/backgammon-game.bin";
+constexpr char kGameTmpPath[] = "/.crosspoint/backgammon-game.tmp";
 #endif
+
+void BackgammonActivity::loadGame() {
+  hasSavedGame = false;
+#if defined(ARDUINO_ARCH_ESP32) || defined(SIMULATOR)
+  if (!Storage.exists(kGamePath)) return;
+  HalFile file;
+  bg::SavedGame candidate{};
+  if (!Storage.openFileForRead("BACK", kGamePath, file) || file.size() != sizeof(candidate) ||
+      file.read(&candidate, sizeof(candidate)) != static_cast<int>(sizeof(candidate)) || !bg::validSave(candidate)) {
+    LOG_ERR("BACK", "invalid or unreadable saved game");
+    return;
+  }
+  saved = candidate;
+  hasSavedGame = true;
+#endif
+}
+
+void BackgammonActivity::saveGame() {
+  if (!activeGame || bg::over(game)) return;
+  bg::SavedGame candidate{};
+  candidate.shared = shared;
+  candidate.shared.game = game;
+  candidate.shared.senderSeat = seat;
+  candidate.shared.exchange = bg::Exchange::Live;
+  candidate.seat = seat;
+  candidate.difficulty = difficulty;
+  candidate.nearby = nearbyGame ? 1 : 0;
+  if (!bg::validSave(candidate)) {
+    LOG_ERR("BACK", "refusing to save invalid game");
+    saveError = true;
+    return;
+  }
+  if (hasSavedGame && !saveError && std::memcmp(&candidate, &saved, sizeof(candidate)) == 0) return;
+#if defined(ARDUINO_ARCH_ESP32) || defined(SIMULATOR)
+  HalFile file;
+  if (!Storage.openFileForWrite("BACK", kGameTmpPath, file)) {
+    LOG_ERR("BACK", "cannot open game save");
+    saveError = true;
+    return;
+  }
+  const bool written = file.write(&candidate, sizeof(candidate)) == sizeof(candidate);
+  file.flush();
+  file = HalFile{};
+  if (!written || !Storage.replaceFile(kGameTmpPath, kGamePath)) {
+    LOG_ERR("BACK", "cannot write game save");
+    saveError = true;
+    return;
+  }
+#endif
+  saved = candidate;
+  hasSavedGame = true;
+  saveError = false;
+}
+
+void BackgammonActivity::clearGame() {
+  activeGame = false;
+  hasSavedGame = false;
+#if defined(ARDUINO_ARCH_ESP32) || defined(SIMULATOR)
+  if (Storage.exists(kGamePath) && !Storage.remove(kGamePath)) {
+    LOG_ERR("BACK", "cannot remove finished game save");
+    saveError = true;
+  }
+#endif
+}
+
+void BackgammonActivity::changedGame() {
+  shared.game = game;
+  bg::advanceRevision(shared);
+  saveGame();
+}
+
+void BackgammonActivity::startOpening() {
+  bg::start(game);
+  shared = {};
+  for (uint8_t& byte : shared.id) byte = randomByte();
+#if defined(SIMULATOR)
+  // std::rand starts from the same seed after each simulator restart.
+  uint64_t stamp = static_cast<uint64_t>(std::chrono::steady_clock::now().time_since_epoch().count());
+  for (uint8_t& byte : shared.id) {
+    byte ^= static_cast<uint8_t>(stamp);
+    stamp >>= 8;
+  }
+#endif
+  shared.id[0] |= 1;
+  do {
+    shared.whiteDie = randomDie();
+    shared.blackDie = randomDie();
+  } while (!bg::openingRoll(game, shared.whiteDie, shared.blackDie));
+  shared.game = game;
+}
+
+void BackgammonActivity::showOpening() {
+  openingNotice = true;
+  openingWaitingPaint = true;
+  openingPainted.store(false);
+  requestUpdate();
+}
+
+bool BackgammonActivity::updateOpening() {
+  if (!openingNotice) return false;
+  if (openingWaitingPaint) {
+    if (!openingPainted.load()) return true;
+    openingWaitingPaint = false;
+    openingUntil = millis() + 2200;
+    return true;
+  }
+  if (static_cast<int32_t>(millis() - openingUntil) < 0) return true;
+  openingNotice = false;
+  requestUpdate();
+  return false;
+}
+
+void BackgammonActivity::continueGame() {
+  if (!hasSavedGame) return;
+  shared = saved.shared;
+  game = shared.game;
+  seat = saved.seat;
+  difficulty = saved.difficulty;
+  nearbyGame = saved.nearby != 0;
+  activeGame = true;
+  resultRecorded = false;
+  picked = -2;
+  passActive = false;
+  computer.reset();
+  computerError = false;
+  computerWaitingPaint = false;
+  openingNotice = false;
+  if (nearbyGame) {
+    resumeRequested = true;
+    enterLink(linkplay::GameId::BackgammonResume);
+  } else {
+    goTo(bg::Screen::Board);
+  }
+}
 
 void BackgammonActivity::loadHistory() {
 #if defined(ARDUINO_ARCH_ESP32) || defined(SIMULATOR)
@@ -71,8 +227,12 @@ void BackgammonActivity::recordResult() {
   resultRecorded = true;
   const bool won = (seat == bg::kWhite && game.outcome == bg::Outcome::WhiteWins) ||
                    (seat == bg::kBlack && game.outcome == bg::Outcome::BlackWins);
-  if (won) ++wins; else ++losses;
+  if (won)
+    ++wins;
+  else
+    ++losses;
   hasHistory = true;
+  clearGame();
 #if defined(ARDUINO_ARCH_ESP32) || defined(SIMULATOR)
   char line[32];
   std::snprintf(line, sizeof(line), "%d %d\n", wins, losses);
@@ -86,20 +246,27 @@ void BackgammonActivity::goTo(const bg::Screen next) {
 }
 
 void BackgammonActivity::beginSoloGame() {
-  bg::start(game);
+  startOpening();
   computer.reset();
   computerError = false;
   computerWaitingPaint = false;
   passActive = false;
   seat = bg::kWhite;
+  nearbyGame = false;
+  activeGame = true;
+  resumeRequested = false;
+  syncError = false;
   picked = -2;
   resultRecorded = false;
+  saveGame();
   goTo(bg::Screen::Board);
+  showOpening();
 }
 
 void BackgammonActivity::rollDice() {
   if (game.diceCount != 0) return;
   bg::roll(game, randomDie(), randomDie());
+  changedGame();
   picked = -2;
   if (bg::blockedRoll(game)) showPass(true);
   requestUpdate();
@@ -122,7 +289,7 @@ void BackgammonActivity::updatePass() {
   if (static_cast<int32_t>(millis() - passUntil) < 0) return;
   const bool send = passWasYours && inMatch();
   passActive = false;
-  if (send && !play.play(game)) LOG_ERR("BACK", "could not send blocked turn");
+  if (send) sendState(bg::Exchange::Live);
   requestUpdate();
 }
 
@@ -136,6 +303,7 @@ void BackgammonActivity::takeComputerTurn() {
   }
   if (computer.active() && static_cast<int32_t>(millis() - computerNextAt) < 0) return;
   const bool starting = !computer.active();
+  const bg::Game before = game;
   bg::ComputerTurn::Step step;
   {
     RenderLock lock(*this);
@@ -144,6 +312,12 @@ void BackgammonActivity::takeComputerTurn() {
     if (step == bg::ComputerTurn::Step::Advanced) {
       ++computerGeneration;
       computerWaitingPaint = true;
+    }
+    if (std::memcmp(&before, &game, sizeof(game)) != 0) {
+      if (bg::over(game))
+        recordResult();
+      else
+        changedGame();
     }
   }
   if (step == bg::ComputerTurn::Step::Error) {
@@ -165,34 +339,102 @@ const char* BackgammonActivity::linkHeadline() const {
   return "BACKGAMMON";
 }
 
+bool BackgammonActivity::sendState(const bg::Exchange exchange) {
+  shared.game = game;
+  shared.senderSeat = seat;
+  shared.exchange = exchange;
+  if (play.play(shared)) return true;
+  LOG_ERR("BACK", "could not send game state");
+  syncError = true;
+  requestUpdate();
+  return false;
+}
+
 void BackgammonActivity::onMatchStart(const bool goesFirst) {
-  seat = goesFirst ? bg::kWhite : bg::kBlack;
+  syncStage = goesFirst ? bg::SyncStage::Answer : bg::SyncStage::Offer;
+  syncActive = true;
+  syncError = false;
+  openingNotice = false;
+  nearbyGame = true;
+  if (!resumeRequested) {
+    seat = goesFirst ? bg::kWhite : bg::kBlack;
+    activeGame = false;
+    bg::start(game);
+    if (goesFirst) {
+      startOpening();
+      activeGame = true;
+      saveGame();
+    }
+  }
   resultRecorded = false;
-  bg::start(game);
   passActive = false;
   picked = -2;
   goTo(bg::Screen::Board);
+  if (goesFirst) sendState(bg::Exchange::Offer);
 }
 
 bool BackgammonActivity::takeOpponentState() {
-  bg::Game arriving{};
+  // A rematch offer can overtake the acceptance note. Leave it queued until
+  // LinkActivity has started the new match.
+  if (bg::over(game) && !syncActive) return false;
+  bg::SharedGame arriving{};
   if (!play.takeOpponent(arriving)) return false;
-  if (!bg::plausible(arriving)) {
-    LOG_ERR("BACK", "rejected implausible state");
+  if (!bg::validShared(arriving) || arriving.senderSeat != bg::other(seat)) {
+    LOG_ERR("BACK", "rejected invalid or mismatched game state");
+    syncError = true;
     return false;
   }
-  game = arriving;
+  if (syncActive) {
+    shared.game = game;
+    const bg::SyncAction action = bg::synchronize(shared, arriving, seat, resumeRequested, syncStage);
+    if (action == bg::SyncAction::Reject) {
+      LOG_ERR("BACK", "saved games do not match or synchronization is out of order");
+      syncError = true;
+      return true;
+    }
+    game = shared.game;
+    activeGame = true;
+    saveGame();
+    if (action == bg::SyncAction::SendAnswer && !sendState(bg::Exchange::Answer)) return true;
+    if (action == bg::SyncAction::SendLive && !sendState(bg::Exchange::Live)) return true;
+    if (action == bg::SyncAction::SendReady && !sendState(bg::Exchange::Ready)) return true;
+    if (syncStage == bg::SyncStage::Done) {
+      syncActive = false;
+      if (!resumeRequested) showOpening();
+    }
+    return true;
+  }
+  if (arriving.exchange != bg::Exchange::Live || std::memcmp(shared.id, arriving.id, sizeof(shared.id)) != 0 ||
+      bg::revision(arriving) <= bg::revision(shared) || (!bg::over(arriving.game) && arriving.game.turn != seat)) {
+    LOG_ERR("BACK", "rejected out-of-order game state");
+    syncError = true;
+    return true;
+  }
+  shared = arriving;
+  game = shared.game;
+  if (!bg::over(game)) saveGame();
   picked = -2;
   if (bg::blockedRoll(game)) showPass(false);
   return true;
 }
 
-void BackgammonActivity::onRematch() { onMatchStart(play.goesFirst()); }
+void BackgammonActivity::onRematch() {
+  resumeRequested = false;
+  onMatchStart(linkYourTurn());
+}
 
 void BackgammonActivity::onLinkEnded() {
+  saveGame();
+  activeGame = false;
+  syncActive = false;
+  openingNotice = false;
   seat = bg::kWhite;
   passActive = false;
   goTo(bg::Screen::Menu);
+}
+
+void BackgammonActivity::onLinkPhaseChanged() {
+  if (linkPhase() == Phase::Over) saveGame();
 }
 
 void BackgammonActivity::onMatchEnded() {
@@ -211,6 +453,10 @@ void BackgammonActivity::gameLoop() {
     if (bg::leavesApp(screen)) {
       shelf::leave(renderer, mappedInput);
       return;
+    }
+    if (screen == bg::Screen::Board) {
+      saveGame();
+      activeGame = false;
     }
     computer.reset();
     computerError = false;
@@ -232,6 +478,7 @@ void BackgammonActivity::gameLoop() {
   }
 
   if (screen == bg::Screen::Board) {
+    if (syncError || syncActive || updateOpening()) return;
     if (passActive) {
       updatePass();
       return;
@@ -273,9 +520,9 @@ void BackgammonActivity::gameLoop() {
         bg::Move move{};
         if (bg::moveBetween(game, picked, point, move) && bg::play(game, move)) {
           picked = -2;
-          if (inMatch() && (game.turn != seat || bg::over(game)) && !play.play(game)) {
-            LOG_ERR("BACK", "could not send turn");
-          }
+          changedGame();
+          if (inMatch() && (game.turn != seat || bg::over(game))) sendState(bg::Exchange::Live);
+          if (bg::over(game)) recordResult();
           requestUpdate();
         } else {
           picked = bg::canPick(game, point) ? point : -2;
@@ -290,10 +537,14 @@ void BackgammonActivity::gameLoop() {
   switch (event.action) {
     case bgui::ActionMenuRow:
       switch (static_cast<bgui::MenuRow>(event.value)) {
+        case bgui::MenuRow::Continue:
+          continueGame();
+          return;
         case bgui::MenuRow::Play:
           goTo(bg::Screen::Difficulty);
           return;
         case bgui::MenuRow::PlayNearby:
+          resumeRequested = false;
           enterLink(linkplay::GameId::Backgammon);
           return;
         case bgui::MenuRow::HowTo:
@@ -323,12 +574,16 @@ void BackgammonActivity::gameLoop() {
       rollDice();
       return;
     case bgui::ActionAgain:
-      if (inMatch()) proposeRematch();
-      else goTo(bg::Screen::Difficulty);
+      if (inMatch())
+        proposeRematch();
+      else
+        goTo(bg::Screen::Difficulty);
       return;
     case bgui::ActionDone:
-      if (inMatch()) leaveLink();
-      else goTo(bg::Screen::Menu);
+      if (inMatch())
+        leaveLink();
+      else
+        goTo(bg::Screen::Menu);
       return;
     default:
       return;
@@ -341,6 +596,7 @@ void BackgammonActivity::gameRender() {
   const bool computerFrame = screen == bg::Screen::Board && !inMatch() && computer.active();
   const uint32_t frameGeneration = computerGeneration;
   const bool passFrame = screen == bg::Screen::Board && passActive;
+  const bool openingFrame = screen == bg::Screen::Board && openingNotice;
   const uint32_t passFrameGeneration = passGeneration;
   renderer.clearScreen();
   fui::GfxRendererTarget target = toybox::makeTarget(renderer);
@@ -356,6 +612,7 @@ void BackgammonActivity::gameRender() {
       model.selected = menuSelected;
       model.wins = wins;
       model.losses = losses;
+      model.canContinue = hasSavedGame;
       bgui::buildMenu(surface, model);
       break;
     }
@@ -383,6 +640,12 @@ void BackgammonActivity::gameRender() {
       model.computerDieA = computer.dieA();
       model.computerDieB = computer.dieB();
       model.computerDestination = computer.destination();
+      model.openingWhite = shared.whiteDie;
+      model.openingBlack = shared.blackDie;
+      model.openingNotice = openingNotice;
+      model.syncing = syncActive;
+      model.syncError = syncError;
+      model.saveError = saveError;
       bgui::buildBoard(surface, model);
       break;
     }
@@ -403,4 +666,5 @@ void BackgammonActivity::gameRender() {
   renderer.displayBuffer();
   if (computerFrame) computerPainted.store(frameGeneration);
   if (passFrame) passPainted.store(passFrameGeneration);
+  if (openingFrame) openingPainted.store(true);
 }
