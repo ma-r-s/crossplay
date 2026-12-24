@@ -8,6 +8,7 @@
 #include "BackgammonCore.h"
 #include "BackgammonFlow.h"
 #include "BackgammonSave.h"
+#include "BackgammonStats.h"
 
 class BackgammonActivity final : public linkplay::LinkActivity {
  public:
@@ -32,6 +33,7 @@ class BackgammonActivity final : public linkplay::LinkActivity {
   bool matchGameOver() const override { return backgammon::over(game); }
   void onMatchEnded() override;
   void onLinkPhaseChanged() override;
+  void beforeLinkScreenPaint(bool linkScreen) override;
   void gameLoop() override;
   void gameRender() override;
 
@@ -52,9 +54,11 @@ class BackgammonActivity final : public linkplay::LinkActivity {
   bool sendState(backgammon::Exchange exchange);
   void continueGame();
   void loadHistory();
+  bool saveHistory(const backgammon::Statistics& value);
   void recordResult();
 
   backgammon::Screen screen = backgammon::Screen::Menu;
+  backgammon::PageRefresh pageRefresh;
   backgammon::Game game{};
   backgammon::SharedGame shared{};
   backgammon::SavedGame saved{};
@@ -76,9 +80,11 @@ class BackgammonActivity final : public linkplay::LinkActivity {
   int menuSelected = -1;
   uint8_t seat = backgammon::kWhite;
 
-  bool hasHistory = false;
-  int wins = 0;
-  int losses = 0;
+  backgammon::Statistics stats{};
+  bool statsSaveError = false;
+  bool statsDirty = false;
+  bool statsReadable = true;
+  bool confirmingStatsReset = false;
   bool resultRecorded = false;
   bool hasSavedGame = false;
   bool activeGame = false;

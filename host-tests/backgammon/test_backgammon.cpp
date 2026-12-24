@@ -5,6 +5,7 @@
 #include "BackgammonCore.h"
 #include "BackgammonFlow.h"
 #include "BackgammonSave.h"
+#include "BackgammonStats.h"
 
 using namespace backgammon;
 
@@ -19,6 +20,61 @@ static int failures = 0;
 
 static_assert(std::has_unique_object_representations<SharedGame>::value, "shared state must not contain padding");
 static_assert(std::has_unique_object_representations<SavedGame>::value, "saved state must not contain padding");
+
+static void testStatistics() {
+  for (const uint8_t winner : {kWhite, kBlack}) {
+    Game game{};
+    game.outcome = winner == kWhite ? Outcome::WhiteWins : Outcome::BlackWins;
+    const uint8_t loser = other(winner);
+    int8_t& loserOff = loser == kWhite ? game.whiteOff : game.blackOff;
+    int8_t& loserBar = loser == kWhite ? game.whiteBar : game.blackBar;
+    loserOff = 1;
+    loserBar = 1;
+    CHECK(winningPoints(game) == 1);
+    loserOff = 0;
+    CHECK(winningPoints(game) == 3);
+    loserBar = 0;
+    CHECK(winningPoints(game) == 2);
+    const int home = winner == kWhite ? 18 : 0;
+    const int8_t checker = loser == kWhite ? 1 : -1;
+    game.point[home] = checker;
+    CHECK(winningPoints(game) == 3);
+    game.point[home] = 0;
+    game.point[home + 5] = checker;
+    CHECK(winningPoints(game) == 3);
+    game.point[home + 5] = 0;
+    game.point[winner == kWhite ? 17 : 6] = checker;
+    CHECK(winningPoints(game) == 2);
+    Statistics stats{};
+    CHECK(recordStatistics(stats, game, winner, false));
+    CHECK(stats.wins == 1 && stats.yourPoints == 2);
+    CHECK(recordStatistics(stats, game, loser, false));
+    CHECK(recordStatistics(stats, game, loser, true));
+    CHECK(stats.losses == 2 && stats.computerPoints == 2 && stats.nearbyPoints == 2);
+  }
+  Statistics stats{};
+  CHECK(!recordStatistics(stats, Game{}, kWhite, false));
+  CHECK(parseStatistics("BG2 3 4 5 6 7\n", stats));
+  CHECK(stats.wins == 3 && stats.losses == 4 && stats.yourPoints == 5 && stats.computerPoints == 6 &&
+        stats.nearbyPoints == 7);
+  char encoded[96]{};
+  CHECK(formatStatistics(encoded, sizeof(encoded), stats) > 0);
+  Statistics decoded{};
+  CHECK(parseStatistics(encoded, decoded));
+  CHECK(decoded.wins == 3 && decoded.losses == 4 && decoded.yourPoints == 5 && decoded.computerPoints == 6 &&
+        decoded.nearbyPoints == 7);
+  CHECK(!parseStatistics("12 5\n", stats));
+  CHECK(!parseStatistics("BG2 1 2 3 4", stats));
+  CHECK(!parseStatistics("BG2 1 2 3 4 -5", stats));
+  CHECK(!parseStatistics("BG2 1 2 3 4 4294967296", stats));
+  CHECK(!parseStatistics("BG2 1 2 3 4 5 extra", stats));
+  CHECK(stats.wins == 3 && stats.nearbyPoints == 7);
+  CHECK(isLegacyStatistics("12 5\n"));
+  CHECK(isLegacyStatistics("0 0\n"));
+  CHECK(!isLegacyStatistics("12\n"));
+  CHECK(!isLegacyStatistics("12 5 extra"));
+  CHECK(!isLegacyStatistics("BG2 1 2 3 4 5\n"));
+}
 
 static void testSynchronization(const uint8_t hostSeat, const uint8_t firstTurn, const bool resume,
                                 const bool guestHasNewerState) {
@@ -64,6 +120,17 @@ static void testSynchronization(const uint8_t hostSeat, const uint8_t firstTurn,
 }
 
 int main() {
+  PageRefresh refresh;
+  CHECK(refresh.changed(Screen::Menu, false));
+  CHECK(!refresh.changed(Screen::Menu, false));
+  CHECK(refresh.changed(Screen::Board, false));
+  CHECK(!refresh.changed(Screen::Board, false));
+  CHECK(refresh.changed(Screen::Result, false));
+  CHECK(refresh.changed(Screen::Result, true));
+  CHECK(!refresh.changed(Screen::Result, true));
+  CHECK(refresh.changed(Screen::Board, false));
+  CHECK(refresh.changed(Screen::Menu, false));
+  testStatistics();
   for (const uint8_t host : {kWhite, kBlack}) {
     for (const uint8_t turn : {kWhite, kBlack}) {
       testSynchronization(host, turn, false, false);

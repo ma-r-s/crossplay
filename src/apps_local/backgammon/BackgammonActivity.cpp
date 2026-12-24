@@ -48,6 +48,7 @@ void BackgammonActivity::onEnter() {
   renderer.setOrientation(GfxRenderer::Orientation::LandscapeCounterClockwise);
   toybox::ensureFonts(renderer);
   screen = bg::Screen::Menu;
+  pageRefresh = {};
   computer.reset();
   computerError = false;
   computerWaitingPaint = false;
@@ -60,6 +61,8 @@ void BackgammonActivity::onEnter() {
 
 void BackgammonActivity::onExit() {
   saveGame();
+  if (statsDirty && statsReadable && saveHistory(stats)) statsDirty = false;
+  renderer.promoteNextRefresh(HalDisplay::FULL_REFRESH);
   renderer.setOrientation(GfxRenderer::Orientation::Portrait);
   Activity::onExit();
 }
@@ -68,6 +71,7 @@ void BackgammonActivity::prepareForSleep() { saveGame(); }
 
 #if defined(ARDUINO_ARCH_ESP32) || defined(SIMULATOR)
 constexpr char kHistoryPath[] = "/.crosspoint/backgammon.sav";
+constexpr char kHistoryTmpPath[] = "/.crosspoint/backgammon-stats.tmp";
 constexpr char kGamePath[] = "/.crosspoint/backgammon-game.bin";
 constexpr char kGameTmpPath[] = "/.crosspoint/backgammon-game.tmp";
 #endif
@@ -207,40 +211,75 @@ void BackgammonActivity::continueGame() {
 }
 
 void BackgammonActivity::loadHistory() {
+  stats = {};
+  statsSaveError = false;
+  statsDirty = false;
+  statsReadable = true;
+  confirmingStatsReset = false;
 #if defined(ARDUINO_ARCH_ESP32) || defined(SIMULATOR)
   if (!Storage.exists(kHistoryPath)) return;
-  char buffer[32] = {};
-  if (Storage.readFileToBuffer(kHistoryPath, buffer, sizeof(buffer)) == 0) return;
-  char* next = nullptr;
-  const long w = strtol(buffer, &next, 10);
-  if (next == buffer) return;
-  const long l = strtol(next, &next, 10);
-  if (next == buffer) return;
-  wins = static_cast<int>(w);
-  losses = static_cast<int>(l);
-  hasHistory = true;
+  char buffer[96] = {};
+  HalFile file;
+  if (!Storage.openFileForRead("BACK", kHistoryPath, file) || file.size() >= sizeof(buffer) ||
+      file.read(buffer, file.size()) != static_cast<int>(file.size())) {
+    LOG_ERR("BACK", "cannot read statistics");
+    statsSaveError = true;
+    statsReadable = false;
+    return;
+  }
+  file = HalFile{};
+  if (bg::isLegacyStatistics(buffer)) {
+    statsDirty = !saveHistory(stats);
+    return;
+  }
+  if (!bg::parseStatistics(buffer, stats)) {
+    LOG_ERR("BACK", "invalid statistics");
+    statsSaveError = true;
+    statsReadable = false;
+  }
 #endif
+}
+
+bool BackgammonActivity::saveHistory(const bg::Statistics& value) {
+#if defined(ARDUINO_ARCH_ESP32) || defined(SIMULATOR)
+  char line[96];
+  const int length = bg::formatStatistics(line, sizeof(line), value);
+  HalFile file;
+  if (length < 0 || static_cast<size_t>(length) >= sizeof(line) ||
+      !Storage.openFileForWrite("BACK", kHistoryTmpPath, file)) {
+    LOG_ERR("BACK", "cannot open statistics save");
+    statsSaveError = true;
+    return false;
+  }
+  const bool written = file.write(line, static_cast<size_t>(length)) == static_cast<size_t>(length);
+  file.flush();
+  file = HalFile{};
+  if (!written || !Storage.replaceFile(kHistoryTmpPath, kHistoryPath)) {
+    LOG_ERR("BACK", "cannot write statistics");
+    statsSaveError = true;
+    return false;
+  }
+#else
+  (void)value;
+#endif
+  statsSaveError = false;
+  return true;
 }
 
 void BackgammonActivity::recordResult() {
   if (resultRecorded) return;
+  if (!bg::recordStatistics(stats, game, seat, nearbyGame)) {
+    LOG_ERR("BACK", "cannot record an unfinished game");
+    return;
+  }
   resultRecorded = true;
-  const bool won = (seat == bg::kWhite && game.outcome == bg::Outcome::WhiteWins) ||
-                   (seat == bg::kBlack && game.outcome == bg::Outcome::BlackWins);
-  if (won)
-    ++wins;
-  else
-    ++losses;
-  hasHistory = true;
+  statsDirty = true;
+  if (statsReadable) statsDirty = !saveHistory(stats);
   clearGame();
-#if defined(ARDUINO_ARCH_ESP32) || defined(SIMULATOR)
-  char line[32];
-  std::snprintf(line, sizeof(line), "%d %d\n", wins, losses);
-  Storage.writeFile(kHistoryPath, String(line));
-#endif
 }
 
 void BackgammonActivity::goTo(const bg::Screen next) {
+  confirmingStatsReset = false;
   screen = next;
   requestUpdate();
 }
@@ -298,7 +337,7 @@ void BackgammonActivity::takeComputerTurn() {
   if (computer.active() && computerWaitingPaint) {
     if (computerPainted.load() != computerGeneration) return;
     computerWaitingPaint = false;
-    computerNextAt = millis() + 1200;
+    computerNextAt = millis() + 900;
     return;
   }
   if (computer.active() && static_cast<int32_t>(millis() - computerNextAt) < 0) return;
@@ -437,6 +476,10 @@ void BackgammonActivity::onLinkPhaseChanged() {
   if (linkPhase() == Phase::Over) saveGame();
 }
 
+void BackgammonActivity::beforeLinkScreenPaint(const bool linkScreen) {
+  if (pageRefresh.changed(screen, linkScreen)) renderer.promoteNextRefresh(HalDisplay::FULL_REFRESH);
+}
+
 void BackgammonActivity::onMatchEnded() {
   recordResult();
   goTo(bg::Screen::Result);
@@ -551,6 +594,9 @@ void BackgammonActivity::gameLoop() {
           howToPage = 0;
           goTo(bg::Screen::HowTo);
           return;
+        case bgui::MenuRow::Stats:
+          goTo(bg::Screen::Stats);
+          return;
         case bgui::MenuRow::Count:
           return;
       }
@@ -569,6 +615,23 @@ void BackgammonActivity::gameLoop() {
       } else {
         goTo(bg::Screen::Menu);
       }
+      return;
+    case bgui::ActionResetStats:
+      if (!confirmingStatsReset) {
+        confirmingStatsReset = true;
+      } else {
+        const bg::Statistics cleared{};
+        if (saveHistory(cleared)) {
+          stats = cleared;
+          statsDirty = false;
+          statsReadable = true;
+          confirmingStatsReset = false;
+        }
+      }
+      requestUpdate();
+      return;
+    case bgui::ActionStatsDone:
+      goTo(bg::Screen::Menu);
       return;
     case bgui::ActionRoll:
       rollDice();
@@ -610,8 +673,6 @@ void BackgammonActivity::gameRender() {
     case bg::Screen::Menu: {
       bgui::MenuModel model;
       model.selected = menuSelected;
-      model.wins = wins;
-      model.losses = losses;
       model.canContinue = hasSavedGame;
       bgui::buildMenu(surface, model);
       break;
@@ -625,6 +686,14 @@ void BackgammonActivity::gameRender() {
     case bg::Screen::Difficulty:
       bgui::buildDifficulty(surface);
       break;
+    case bg::Screen::Stats: {
+      bgui::StatsModel model;
+      model.stats = stats;
+      model.confirmingReset = confirmingStatsReset;
+      model.saveError = statsSaveError;
+      bgui::buildStats(surface, model);
+      break;
+    }
     case bg::Screen::Board: {
       bgui::BoardModel model;
       model.game = game;

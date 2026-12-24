@@ -105,6 +105,7 @@ class LinkActivity : public Activity {
 
   // The phase changed. Optional: chess rebuilds the "MARIO'S MOVE" label here.
   virtual void onLinkPhaseChanged() {}
+  virtual void beforeLinkScreenPaint(bool) {}
   // Draws into the rect the link screen leaves under the seats. Optional; on a
   // rematch screen it is where the game you have just finished belongs.
   virtual void drawLinkArt(const Rect&) {}

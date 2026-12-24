@@ -3,6 +3,7 @@
 #include "../ui/ToyboxScreen.h"
 #include "BackgammonCore.h"
 #include "BackgammonFlow.h"
+#include "BackgammonStats.h"
 
 namespace bgui {
 
@@ -15,15 +16,21 @@ enum : fui::ActionId {
   ActionAgain = 4,
   ActionDone = 5,
   ActionDifficulty = 6,
+  ActionResetStats = 7,
+  ActionStatsDone = 8,
 };
 
-enum class MenuRow : int { Continue = 0, Play, PlayNearby, HowTo, Count };
+enum class MenuRow : int { Continue = 0, Play, PlayNearby, HowTo, Stats, Count };
 
 struct MenuModel {
-  int wins = 0;
-  int losses = 0;
   int selected = -1;
   bool canContinue = false;
+};
+
+struct StatsModel {
+  backgammon::Statistics stats{};
+  bool confirmingReset = false;
+  bool saveError = false;
 };
 
 struct HowToModel {
@@ -62,6 +69,7 @@ fui::Rect pointRect(const fui::DeviceContext& device, int point);
 bool pointAt(const fui::DeviceContext& device, int x, int y, int& point);
 void buildMenu(toybox::Screen& screen, const MenuModel& model);
 void buildDifficulty(toybox::Screen& screen);
+void buildStats(toybox::Screen& screen, const StatsModel& model);
 void buildHowTo(toybox::Screen& screen, const HowToModel& model);
 void buildBoard(toybox::Screen& screen, const BoardModel& model);
 void buildResult(toybox::Screen& screen, const ResultModel& model);

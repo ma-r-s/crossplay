@@ -19296,6 +19296,7 @@ void testBackgammonContinueAndOpening() {
     CHECK(rows[static_cast<int>(bgui::MenuRow::Play)]);
     CHECK(rows[static_cast<int>(bgui::MenuRow::PlayNearby)]);
     CHECK(rows[static_cast<int>(bgui::MenuRow::HowTo)]);
+    CHECK(rows[static_cast<int>(bgui::MenuRow::Stats)]);
   }
   FakeTarget target;
   toybox::Interactions interactions;
@@ -19315,6 +19316,76 @@ void testBackgammonContinueAndOpening() {
   for (const auto& text : target.texts)
     if (text.text == "OPENING: WHITE 2  BLACK 6") found = true;
   CHECK(found);
+}
+
+void testBackgammonStats() {
+  for (bool confirm : {false, true}) {
+    FakeTarget target;
+    target.fontLines = {{toybox::kSmallFont, toybox::kTileCut.lineHeight},
+                        {toybox::kUiFont, toybox::kUiCut.lineHeight},
+                        {toybox::kDisplayFont, toybox::kDisplayCut.lineHeight}};
+    toybox::Interactions interactions;
+    fui::DeviceContext ctx{};
+    ctx.width = 800;
+    ctx.height = 480;
+    const fui::InputSnapshot noInput{};
+    toybox::Frame frame(target, ctx, noInput, interactions);
+    toybox::Screen screen(frame);
+    bgui::StatsModel model;
+    model.stats = {12, 3, 25, 4, 5};
+    model.confirmingReset = confirm;
+    model.saveError = true;
+    bgui::buildStats(screen, model);
+    int dataBottom = 0;
+    const FakeTarget::TextRun* won = nullptr;
+    const FakeTarget::TextRun* lost = nullptr;
+    const FakeTarget::TextRun* heading = nullptr;
+    const FakeTarget::TextRun* you = nullptr;
+    const FakeTarget::TextRun* computer = nullptr;
+    const FakeTarget::TextRun* nearby = nullptr;
+    for (const auto& text : target.texts) {
+      if (text.text == "WON: 12") won = &text;
+      if (text.text == "LOST: 3") lost = &text;
+      if (text.text == "POINTS") heading = &text;
+      if (text.text == "YOU: 25") you = &text;
+      if (text.text == "COMPUTER: 4") computer = &text;
+      if (text.text == "NEARBY: 5") nearby = &text;
+    }
+    CHECK(won && lost && heading && you && computer && nearby);
+    if (won && lost && heading && you && computer && nearby) {
+      CHECK(won->rect.y == lost->rect.y);
+      CHECK(won->rect.x == you->rect.x);
+      CHECK(lost->rect.x == computer->rect.x && lost->rect.x > won->rect.x);
+      CHECK(nearby->rect.x > computer->rect.x);
+      CHECK(you->rect.y == computer->rect.y && you->rect.y == nearby->rect.y);
+      CHECK(heading->rect.y > won->rect.bottom());
+      CHECK(you->rect.y > heading->rect.bottom());
+      CHECK(heading->style.font == toybox::kDisplayFont && won->style.font == toybox::kUiFont);
+    }
+    for (const char* expected : {"STATISTICS", "WON: 12", "LOST: 3", "POINTS", "YOU: 25", "COMPUTER: 4",
+                                 "NEARBY: 5", "STATISTICS STORAGE ERROR", confirm ? "CONFIRM RESET" : "RESET", "DONE"}) {
+      bool found = false;
+      for (const auto& text : target.texts) {
+        if (text.text == expected) {
+          found = true;
+          CHECK(text.width <= text.rect.width);
+          CHECK(text.rect.height > 0);
+          CHECK(text.rect.bottom() <= ctx.height);
+          if (text.text == "STATISTICS STORAGE ERROR") dataBottom = text.rect.bottom();
+        }
+      }
+      CHECK(found);
+    }
+    bool reset = false;
+    bool done = false;
+    for (size_t i = 0; i < interactions.count(); ++i) {
+      const auto& item = interactions.data()[i];
+      if (item.action == bgui::ActionResetStats)
+        reset = item.rect.height > 0 && item.rect.bottom() <= ctx.height && item.rect.y >= dataBottom;
+      if (item.action == bgui::ActionStatsDone) done = item.rect.height > 0 && item.rect.bottom() <= ctx.height;
+    }
+    CHECK(reset && done);
+  }
 }
 
 void testBackgammonHowTo() {
@@ -19370,6 +19441,7 @@ int main() {
   testBackgammonPassNotice();
   testBackgammonDifficulty();
   testBackgammonContinueAndOpening();
+  testBackgammonStats();
   testBackgammonHowTo();
   weathertest::mainDrawsTheWeekAndOnlyTheGearIsTappable();
   weathertest::mainSaysWhatTheRadioDidAndWhenInFull();

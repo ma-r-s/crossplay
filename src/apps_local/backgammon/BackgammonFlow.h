@@ -4,8 +4,21 @@
 
 namespace backgammon {
 
-enum class Screen : uint8_t { Menu, Difficulty, HowTo, Board, Result };
+enum class Screen : uint8_t { Menu, Difficulty, HowTo, Stats, Board, Result };
 enum class Difficulty : uint8_t { Easy, Medium, Hard };
+
+class PageRefresh {
+ public:
+  bool changed(const Screen screen, const bool linkScreen) {
+    const int page = linkScreen ? -1 : static_cast<int>(screen);
+    if (page == lastPage_) return false;
+    lastPage_ = page;
+    return true;
+  }
+
+ private:
+  int lastPage_ = -2;
+};
 
 inline Screen back(const Screen screen) {
   if (screen == Screen::HowTo) return Screen::Menu;

@@ -67,16 +67,6 @@ bool pointAt(const fui::DeviceContext& device, int x, int y, int& point) {
 
 void buildMenu(toybox::Screen& screen, const MenuModel& model) {
   chrome(screen, "BACKGAMMON");
-  char record[40];
-  std::snprintf(record, sizeof(record), "%d WON   %d LOST", model.wins, model.losses);
-  const fui::Rect line = screen.takeTop(26);
-  fui::TextStyle small;
-  small.font = toybox::kTileFont;
-  small.align = fui::TextAlign::Left;
-  screen.target().text(line, record, small);
-  screen.target().fill(fui::makeRect(line.x, static_cast<int16_t>(line.bottom() + 6), line.width, toybox::kRule),
-                       fui::Paint::solid(fui::Color::Black));
-
   fui::ListItem rows[static_cast<int>(MenuRow::Count)] = {};
   int count = 0;
   if (model.canContinue) {
@@ -89,6 +79,8 @@ void buildMenu(toybox::Screen& screen, const MenuModel& model) {
   rows[count++].actionValue = static_cast<int16_t>(MenuRow::PlayNearby);
   rows[count].label = "HOW TO PLAY";
   rows[count++].actionValue = static_cast<int16_t>(MenuRow::HowTo);
+  rows[count].label = "STATS";
+  rows[count++].actionValue = static_cast<int16_t>(MenuRow::Stats);
   fui::ListProps list;
   list.items = rows;
   list.count = static_cast<uint16_t>(count);
@@ -123,6 +115,41 @@ void addActionButton(toybox::Screen& screen, const char* label, fui::ActionId ac
 }
 
 }  // namespace
+
+void buildStats(toybox::Screen& screen, const StatsModel& model) {
+  chrome(screen, "STATISTICS");
+  addActionButton(screen, "DONE", ActionStatsDone, screen.takeBottom(toybox::kPillHeight, toybox::kGutter));
+  addActionButton(screen, model.confirmingReset ? "CONFIRM RESET" : "RESET", ActionResetStats,
+                  screen.takeBottom(toybox::kPillHeight, toybox::kGutter));
+  fui::TextStyle style;
+  style.font = toybox::kUiFont;
+  style.align = fui::TextAlign::Left;
+  char line[64];
+  const auto drawValue = [&](const fui::Rect& row, const int column, const char* label, const uint32_t value) {
+    const int16_t width = static_cast<int16_t>(row.width / 3);
+    const fui::Rect cell =
+        fui::makeRect(static_cast<int16_t>(row.x + column * width), row.y, width, row.height);
+    std::snprintf(line, sizeof(line), "%s: %lu", label, static_cast<unsigned long>(value));
+    fui::TextStyle cellStyle = style;
+    if (screen.target().measureText(cellStyle.font, line, cellStyle).width > cell.width)
+      cellStyle.font = toybox::kSmallFont;
+    screen.target().text(cell, line, cellStyle);
+  };
+  const fui::Rect results = screen.takeTop(screen.target().lineHeight(style.font));
+  drawValue(results, 0, "WON", model.stats.wins);
+  drawValue(results, 1, "LOST", model.stats.losses);
+  screen.takeTop(toybox::kGutter);
+  fui::TextStyle heading = style;
+  heading.font = toybox::kDisplayFont;
+  screen.target().text(screen.takeTop(screen.target().lineHeight(heading.font)), "POINTS", heading);
+  screen.takeTop(toybox::kGutter);
+  const fui::Rect points = screen.takeTop(screen.target().lineHeight(style.font));
+  drawValue(points, 0, "YOU", model.stats.yourPoints);
+  drawValue(points, 1, "COMPUTER", model.stats.computerPoints);
+  drawValue(points, 2, "NEARBY", model.stats.nearbyPoints);
+  if (model.saveError)
+    screen.target().text(screen.takeTop(screen.target().lineHeight(style.font)), "STATISTICS STORAGE ERROR", style);
+}
 
 void buildHowTo(toybox::Screen& screen, const HowToModel& model) {
   (void)model;

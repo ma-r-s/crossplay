@@ -31,11 +31,21 @@ returning to the menu or waking the device. There is one save slot; starting a
 new game replaces the previous saved game. For a nearby game, both players
 choose **Continue Game** to reconnect; the devices check that their saved games
 match and synchronize the newer position. Completed games are removed from the
-slot, and the menu records wins and losses.
+slot.
+
+**Stats** shows completed wins and losses across solo and nearby games. It also
+shows total points earned by **You**, **Computer** and **Nearby** (all nearby
+opponents combined). A normal win scores one point; a gammon scores two when
+the loser has borne off no checkers; a backgammon scores three when the loser
+has borne off none and still has a checker on the bar or in the winner's home
+board. The winner receives the points. **Reset** followed by **Confirm Reset**
+clears these statistics without deleting a saved game. The older win/loss-only
+statistics are reset because they do not contain the results needed to calculate
+points.
 
 ## Current limitations
 
-- There is no doubling cube, match score, gammon or backgammon scoring.
+- There is no doubling cube or target match score.
 - The move generator does not enforce the rule requiring the maximum possible
   number of dice to be played, or the higher die when only one can be played.
 - Easy selects the first available move. Medium evaluates the resulting board;
