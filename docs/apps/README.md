@@ -31,6 +31,7 @@ them. These are the ones worth a stranger's time.
 | | |
 | --- | --- |
 | [`chess.md`](chess.md) | The screen graph rather than the rules of chess. |
+| [`backgammon.md`](backgammon.md) | Touch controls, computer turns, and current rule limitations. |
 | [`checkers.md`](checkers.md) | English draughts, and the compulsory capture the board has to say out loud. |
 | [`connectfour.md`](connectfour.md) | Seven columns, one tap each. |
 | [`yahtzee.md`](yahtzee.md) | The Joker rules are three rules, and conflating them is the bug. |
