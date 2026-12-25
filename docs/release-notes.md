@@ -21,6 +21,11 @@ Everything above the marker is written by hand.
 
 <!-- releases, newest first -->
 
+### 1.16.6
+
+- Honor reader line spacing and avoid repeating lines on last page (#377)
+- Crossplay 1.16.6
+
 ### 1.16.5
 
 - Wikipedia: CLEAR empties the recent articles. Thanks, squirrel1029284756
