@@ -497,3 +497,6 @@ traintracks = train-track
 # paintbrush blobs at small size and pen-tool carries fine interior detail.
 # Spliced into ToyboxIcons.h by hand (see the warning at the top of this file).
 sketchpad = pencil
+# TIC-TAC-TOE: a grid with an X in the open bottom-right cell. Distinct from
+# `grid-2x2` (Connections) and `hash` (Sudoku). Spliced into ToyboxIcons.h by hand.
+tictactoe = grid-2x2-x
