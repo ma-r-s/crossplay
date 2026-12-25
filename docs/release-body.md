@@ -2,6 +2,5 @@
 
 ### What is new in 1.16.6
 
-- Honor reader line spacing and avoid repeating lines on last page (#377)
-- Crossplay 1.16.6
+- Instapaper: articles use your reader's line spacing, and the last page no longer repeats lines you already read. Thanks, sarefo
 
