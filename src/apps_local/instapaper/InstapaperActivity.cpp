@@ -899,6 +899,17 @@ void InstapaperActivity::ensureLineCache(const int fontId, const int16_t width) 
     return renderer.getTextAdvanceX(fontId, buf, EpdFontFamily::REGULAR, 0, BidiUtils::BidiBaseDir::AUTO,
                                     GfxRenderer::TextMeasureMode::Layout);
   };
+  // Exact predicate GfxRendererTarget::text() checks before truncating with
+  // "...". Invoked only near the right edge so TTF kerning / right-bearing
+  // differences can never trigger mid-word ellipsis truncation on a wrapped line.
+  const auto measureRendered = [&](const uint32_t start, const uint32_t len) -> int {
+    if (len == 0) return 0;
+    const uint32_t n = len < kMaxLineBytes ? len : kMaxLineBytes;
+    std::memcpy(buf, text + start, n);
+    buf[n] = '\0';
+    return renderer.getTextWidth(fontId, buf, EpdFontFamily::REGULAR);
+  };
+  constexpr int kEdgeCheckMargin = 32;
 
   uint32_t pos = 0;
   while (pos < totalLen) {
@@ -946,8 +957,10 @@ void InstapaperActivity::ensureLineCache(const int fontId, const int16_t width) 
       if (wordLen <= kMaxLineBytes) {
         const int wordW = measure(wordStart, wordLen);
         if (lineEnd > lineStart) {
-          if (lineW + spacesW + wordW <= width && (wordEnd - lineStart) <= kMaxLineBytes) {
-            lineW += spacesW + wordW;
+          const int estW = lineW + spacesW + wordW;
+          if (estW <= width && (wordEnd - lineStart) <= kMaxLineBytes &&
+              (estW <= width - kEdgeCheckMargin || measureRendered(lineStart, wordEnd - lineStart) <= width)) {
+            lineW = estW;
             lineEnd = wordEnd;
             continue;
           }
@@ -955,19 +968,21 @@ void InstapaperActivity::ensureLineCache(const int fontId, const int16_t width) 
           lineStart = wordStart;
           lineEnd = wordStart;
           lineW = 0;
-          if (wordW <= width) {
+          if (wordW <= width && (wordW <= width - kEdgeCheckMargin || measureRendered(wordStart, wordLen) <= width)) {
             lineEnd = wordEnd;
             lineW = wordW;
             continue;
           }
           needsSplit = true;
         } else {
-          if (spacesW + wordW <= width && (wordEnd - lineStart) <= kMaxLineBytes) {
+          const int estW = spacesW + wordW;
+          if (estW <= width && (wordEnd - lineStart) <= kMaxLineBytes &&
+              (estW <= width - kEdgeCheckMargin || measureRendered(lineStart, wordEnd - lineStart) <= width)) {
             lineEnd = wordEnd;
-            lineW = spacesW + wordW;
+            lineW = estW;
             continue;
           }
-          if (wordW <= width) {
+          if (wordW <= width && (wordW <= width - kEdgeCheckMargin || measureRendered(wordStart, wordLen) <= width)) {
             lineStart = wordStart;
             lineEnd = wordEnd;
             lineW = wordW;
@@ -993,7 +1008,7 @@ void InstapaperActivity::ensureLineCache(const int fontId, const int16_t width) 
         while (seg < wordEnd) {
           const uint32_t rem = wordEnd - seg;
           if (rem <= kMaxLineBytes) {
-            const int remW = measure(seg, rem);
+            const int remW = measureRendered(seg, rem);
             if (remW <= width) {
               lineStart = seg;
               lineEnd = wordEnd;
@@ -1018,7 +1033,7 @@ void InstapaperActivity::ensureLineCache(const int fontId, const int16_t width) 
           size_t hi = cpCount;
           while (lo < hi) {
             const size_t mid = lo + (hi - lo) / 2;
-            if (measure(seg, cpEnds[mid]) <= width) {
+            if (measureRendered(seg, cpEnds[mid]) <= width) {
               bestIdx = mid;
               lo = mid + 1;
             } else {
@@ -1043,16 +1058,14 @@ void InstapaperActivity::ensureLineCache(const int fontId, const int16_t width) 
 
 void InstapaperActivity::drawCachedPage(fui::DrawTarget& target, const fui::Rect& rect, const fui::TextStyle& style,
                                         const int16_t lineHeight, const uint32_t firstLine) const {
-  if (rect.empty() || lineHeight <= 0 || cachedLines_.empty()) return;
-  const uint16_t visible = static_cast<uint16_t>(rect.height / lineHeight);
-  if (visible == 0) return;
+  if (rect.empty() || lineHeight <= 0 || visibleLines_ == 0 || cachedLines_.empty()) return;
 
   fui::TextStyle lineStyle = style;
   lineStyle.maxLines = 1;
   lineStyle.align = fui::TextAlign::Left;
 
   char buf[224];
-  for (uint16_t i = 0; i < visible; ++i) {
+  for (uint16_t i = 0; i < visibleLines_; ++i) {
     const uint32_t idx = firstLine + i;
     if (idx >= cachedLines_.size()) break;
     const LineSpan& span = cachedLines_[idx];
@@ -1400,10 +1413,21 @@ void InstapaperActivity::render(RenderLock&&) {
     }
 
     case Phase::Reading: {
-      const int16_t margin = static_cast<int16_t>(std::max<int>(8, SETTINGS.screenMargin));
+      const int16_t margin =
+          static_cast<int16_t>(std::max<int>(CrossPointSettings::SCREEN_MARGIN_MIN, SETTINGS.screenMargin));
       const fui::Rect body = instapaperui::readerBody(device, margin);
-      const int16_t lineHeight = target.lineHeight(tokens.bodyText.font);
-      visibleLines_ = fui::textAreaVisibleLines(body, lineHeight);
+      const int16_t nativeLineHeight = target.lineHeight(tokens.bodyText.font);
+      const int spacedLineHeight = renderer.getLineHeight(readerFont, SETTINGS.getReaderLineCompression());
+      const int16_t lineHeight = static_cast<int16_t>(spacedLineHeight > 0 ? spacedLineHeight : nativeLineHeight);
+      // Match ChapterHtmlSlimParser: line spacing can be tighter than a TTF
+      // font's own advanceY (e.g. Andika), so reserve the bottom overhang so
+      // the last line's glyphs stay clear of the status strip.
+      const int16_t overhang = nativeLineHeight > lineHeight ? static_cast<int16_t>(nativeLineHeight - lineHeight) : 0;
+      const fui::Rect fitBody = body.height > overhang ? fui::makeRect(body.x, body.y, body.width,
+                                                                       static_cast<int16_t>(body.height - overhang))
+                                                       : body;
+      visibleLines_ = fui::textAreaVisibleLines(fitBody, lineHeight);
+      if (visibleLines_ == 0 && body.height > 0 && lineHeight > 0) visibleLines_ = 1;
 
       ensureLineCache(readerFont, body.width);
       lineCount_ = static_cast<uint32_t>(cachedLines_.size());
