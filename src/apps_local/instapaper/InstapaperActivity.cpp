@@ -207,6 +207,9 @@ void InstapaperActivity::releaseQueueMemory() {
 }
 
 void InstapaperActivity::launchWifiPicker(const bool autoConnect) {
+  // No step until the picker answers: its push can wait a few passes for the
+  // Bluetooth page turner to let go of the radio, and loop() runs meanwhile.
+  step_ = Step::None;
   WiFi.mode(WIFI_STA);
   startActivityForResult(std::make_unique<WifiSelectionActivity>(renderer, mappedInput, autoConnect),
                          [this](const ActivityResult& result) { onWifiChosen(!result.isCancelled); });
@@ -253,8 +256,6 @@ void InstapaperActivity::needNetwork(const Step next, const char* busyMessage) {
       return;
     }
   }
-  step_ = next;
-  busyMessage_ = busyMessage;
   launchWifiPicker(/*autoConnect=*/true);
 }
 
@@ -266,8 +267,6 @@ bool InstapaperActivity::doJoinWifi() {
   WIFI_STORE.loadFromFile();
   const size_t savedCount = WIFI_STORE.getCredentialCount();
   if (savedCount == 0) {
-    step_ = afterWifiStep_;
-    busyMessage_ = afterWifiMessage_;
     launchWifiPicker(/*autoConnect=*/false);
     return false;
   }
@@ -316,7 +315,9 @@ bool InstapaperActivity::doJoinWifi() {
 
     const auto tryCredential = [&](const WifiCredential& cred, const unsigned long timeoutMs) -> JoinOutcome {
       setDetail(cred.ssid.c_str());
-      WiFi.disconnect(false);
+      // Radio off, not just disconnected: only a restart clears the last
+      // network's failure, which would otherwise be read as this one's.
+      WiFi.disconnect(true, true);
       delay(100);
       WiFi.begin(cred.ssid.c_str(), cred.password.empty() ? nullptr : cred.password.c_str());
 
@@ -463,8 +464,6 @@ bool InstapaperActivity::doJoinWifi() {
     delay(100);
   }
   busyDetail_[0] = '\0';
-  step_ = afterWifiStep_;
-  busyMessage_ = afterWifiMessage_;
   // Every visible saved network has already been tried above, so open straight
   // into the scanned network list instead of retrying them again.
   launchWifiPicker(/*autoConnect=*/false);
@@ -480,7 +479,7 @@ void InstapaperActivity::onWifiChosen(const bool connected) {
     showQueue();
     return;
   }
-  request(step_, busyMessage_);
+  request(afterWifiStep_, afterWifiMessage_);
 }
 
 void InstapaperActivity::applyReaderOrientation() { ReaderUtils::applyOrientation(renderer, SETTINGS.orientation); }
@@ -981,7 +980,10 @@ bool InstapaperActivity::doSyncPoll() {
     // fails leaves a row whose text is missing, and the next sync's
     // presentIds() puts it straight back on the download list. The opposite
     // order loses the metadata for anything that did arrive.
-    library_.saveIndex();
+    if (!library_.saveIndex()) {
+      showSyncFailure("The list could not be saved to the card. Check that the card has free space.");
+      return false;
+    }
 
     toDownload_.clear();
     toDownload_.reserve(plan.download.size());

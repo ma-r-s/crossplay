@@ -88,10 +88,11 @@ bool Library::load() {
     LOG_ERR(kTag, "cannot read %s", kIndex);
     return false;
   }
+  // Read whole and still not ours: no retry will change that, so start empty
+  // and let the next sync rebuild the list from the account.
   if (!parseIndex(text, articles_)) {
-    LOG_ERR(kTag, "the index is not in our format; leaving it alone");
+    LOG_ERR(kTag, "the index is not in our format; the next sync rebuilds it");
     articles_.clear();
-    return false;
   }
   sortForQueue(articles_);
   loaded_ = true;
