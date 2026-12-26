@@ -21,6 +21,11 @@ Everything above the marker is written by hand.
 
 <!-- releases, newest first -->
 
+### 1.16.7
+
+- Reclaim DRAM for large-queue sync, silent saved-Wi-Fi join, and multi-batch drain (#378)
+- Crossplay 1.16.7
+
 ### 1.16.6
 
 - Instapaper: articles use your reader's line spacing, and the last page no longer repeats lines you already read. Thanks, sarefo
