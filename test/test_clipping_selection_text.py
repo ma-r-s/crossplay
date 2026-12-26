@@ -294,6 +294,7 @@ struct ClipSelectionActivity {
   static constexpr size_t MAX_SELECTABLE_WORDS = 240;
   enum class Mode { Clip, Lookup, DefinitionLookup };
   Mode mode = Mode::Clip;
+  bool allowBookmark = true;
   bool lookupAvailable = true;
   Renderer renderer;
   Input mappedInput;

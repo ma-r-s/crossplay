@@ -1,8 +1,11 @@
 #include "InstapaperActivity.h"
 
+#include <BidiUtils.h>
+#include <Epub/Page.h>
 #include <FontCacheManager.h>
 #include <HalClock.h>
 #include <HalGPIO.h>
+#include <HalMemory.h>
 #include <HalPowerManager.h>
 #include <HalStorage.h>
 #include <Logging.h>
@@ -26,12 +29,15 @@
 #include "../../SilentRestart.h"
 #include "../../WifiCredentialStore.h"
 #include "../../activities/network/WifiSelectionActivity.h"
+#include "../../activities/reader/DictionaryWordSelectActivity.h"
 #include "../../activities/reader/ReaderUtils.h"
+#include "../../clippings/ClippingsManager.h"
 #include "../../components/UITheme.h"
 #include "../../fontIds.h"
 #include "../../util/QrUtils.h"
 #include "../ClockFloor.h"
 #include "../Shelf.h"
+#include "../readingstats/ReadingStatsLog.h"
 #include "../ui/Toybox.h"
 #include "../ui/ToyboxFonts.h"
 #include "../ui/ToyboxFormat.h"
@@ -58,6 +64,100 @@ constexpr uint32_t kPollIntervalMs = 1500;
 // bound a reader actually experiences is time, so time is what is measured:
 // three quarters of a minute of no contact ends the sync.
 constexpr uint32_t kPollMissWindowMs = 45000;
+constexpr size_t kSelectionMaxLineBytes = 220;
+constexpr size_t kSelectionMaxWords = (kSelectionMaxLineBytes + 1) / 2;
+constexpr size_t kSelectionHeapHeadroom = 8 * 1024;
+constexpr size_t kSelectionPageWindow = 2;
+
+// Heap-owned only while packing temporary selection pages for
+// ClipSelectionActivity / DictionaryWordSelectActivity; keeps the loop task's
+// stack small. Mirrors DictionaryDefinitionActivity::PlainSelectionLine.
+struct PlainSelectionLine {
+  std::string text;
+  std::vector<std::string> words;
+  std::vector<int16_t> positions;
+  std::vector<EpdFontFamily::Style> styles;
+  std::vector<TextBlock::SourceRange> ranges;
+  std::vector<uint16_t> visualOrder;
+  std::vector<std::string> visualWords;
+  std::vector<TextBlock::SourceRange> visualRanges;
+  BlockStyle style;
+
+  void layout(const GfxRenderer& renderer, const int fontId, const uint32_t offset) {
+    const char* bytes = text.c_str();
+    const size_t length = text.size();
+    words.clear();
+    positions.clear();
+    styles.clear();
+    ranges.clear();
+    size_t i = 0;
+    while (i < length) {
+      if (bytes[i] == ' ' || bytes[i] == '\t' || bytes[i] == '\r') {
+        ++i;
+        continue;
+      }
+      const size_t start = i;
+      auto* ptr = reinterpret_cast<const unsigned char*>(bytes + i);
+      uint32_t previous = utf8NextCodepoint(&ptr);
+      i = static_cast<size_t>(ptr - reinterpret_cast<const unsigned char*>(bytes));
+      while (i < length && bytes[i] != ' ' && bytes[i] != '\t' && bytes[i] != '\r') {
+        ptr = reinterpret_cast<const unsigned char*>(bytes + i);
+        const uint32_t cp = utf8NextCodepoint(&ptr);
+        if (!utf8IsHangul(previous) && !utf8IsHangul(cp) && (utf8IsCjkBreakable(previous) || utf8IsCjkBreakable(cp)) &&
+            !utf8IsCombiningMark(cp)) {
+          break;
+        }
+        previous = cp;
+        i = static_cast<size_t>(ptr - reinterpret_cast<const unsigned char*>(bytes));
+      }
+      words.emplace_back(bytes + start, i - start);
+      styles.push_back(EpdFontFamily::REGULAR);
+      ranges.push_back({static_cast<uint32_t>(offset + start), static_cast<uint32_t>(offset + i)});
+    }
+    style.isRtl = BidiUtils::detectParagraphLevel(bytes) == 1;
+    const bool reordered = BidiUtils::computeVisualWordOrder(words, style.isRtl, visualOrder);
+    int x = 0;
+    char gapBuf[64];
+    for (size_t n = 0; n < words.size(); ++n) {
+      const size_t index = reordered ? visualOrder[n] : n;
+      if (n > 0) {
+        const size_t previous = reordered ? visualOrder[n - 1] : n - 1;
+        const size_t left = std::min(previous, index);
+        const size_t right = std::max(previous, index);
+        if (right == left + 1) {
+          const size_t gapStart = ranges[left].end - offset;
+          const size_t gapLen = ranges[right].start - ranges[left].end;
+          if (gapLen > 0 && gapLen < sizeof(gapBuf)) {
+            std::memcpy(gapBuf, bytes + gapStart, gapLen);
+            gapBuf[gapLen] = '\0';
+            x += renderer.getTextAdvanceX(fontId, gapBuf, EpdFontFamily::REGULAR);
+          } else {
+            x += renderer.getSpaceWidth(fontId, EpdFontFamily::REGULAR);
+          }
+        } else {
+          x += renderer.getSpaceWidth(fontId, EpdFontFamily::REGULAR);
+        }
+      }
+      positions.push_back(static_cast<int16_t>(x));
+      x += renderer.getTextAdvanceX(fontId, words[index].c_str(), EpdFontFamily::REGULAR);
+    }
+    if (reordered) {
+      visualWords.clear();
+      visualRanges.clear();
+      for (const auto index : visualOrder) {
+        visualWords.push_back(std::move(words[index]));
+        visualRanges.push_back(ranges[index]);
+      }
+      words.swap(visualWords);
+      ranges.swap(visualRanges);
+    }
+  }
+
+  std::unique_ptr<TextBlock> pack() const {
+    return makeUniqueNoThrow<TextBlock>(words, positions, styles, std::vector<uint8_t>{}, std::vector<uint16_t>{},
+                                        style, std::vector<std::string>{}, std::vector<TextBlock::LinkSpan>{}, ranges);
+  }
+};
 
 std::string formatArticleMeta(const instapaper::Article& article) {
   std::string out;
@@ -147,6 +247,7 @@ void InstapaperActivity::onEnter() {
 void InstapaperActivity::onExit() {
   if (phase_ == Phase::Reading && openId_ != 0) {
     saveProgress(/*writeToCard=*/true);
+    flushReadingSession();
   } else if (progressDirtyOnCard_) {
     flushProgressToCard();
   }
@@ -164,6 +265,22 @@ void InstapaperActivity::onExit() {
     delay(30);
     silentRestart();
   }
+}
+
+void InstapaperActivity::prepareForSleep() {
+  if (phase_ == Phase::Reading && openId_ != 0) {
+    saveProgress(/*writeToCard=*/true);
+    flushReadingSession();
+  } else if (progressDirtyOnCard_) {
+    flushProgressToCard();
+  }
+}
+
+bool InstapaperActivity::handleForcedRefresh() {
+  if (phase_ != Phase::Reading) return false;
+  pagesUntilFullRefresh_ = 1;
+  requestUpdate();
+  return true;
 }
 
 // --- Scheduling the slow parts -------------------------------------------
@@ -680,33 +797,90 @@ void InstapaperActivity::loop() {
     return;
   }
 
-  // Physical page keys do the same thing the footer arrows do, through the
-  // same function. Two paths would drift, and the drift is invisible until
-  // somebody uses the input nobody tested.
+  // Reader input: honor CrossPoint reader controls (page keys, tilt, BLE,
+  // home/power shortcuts, long-press word selection, and touch gestures).
   if (phase_ == Phase::Reading) {
-    if (mappedInput.wasReleased(MappedInputManager::Button::PageForward)) {
+    if (showStatusMessage_ && (millis() - statusMessageAtMs_) >= ReaderUtils::BOOKMARK_MESSAGE_DURATION_MS) {
+      showStatusMessage_ = false;
+      requestUpdate();
+    }
+
+    switch (mappedInput.homeButtonAction()) {
+      case HomeButtonAction::ReaderMenu:
+        readerOverlayOpen_ = !readerOverlayOpen_;
+        requestUpdate();
+        return;
+      case HomeButtonAction::Dictionary:
+        readerOverlayOpen_ = false;
+        startSelection(-1, -1, ClipSelectionActivity::Mode::Lookup);
+        return;
+      case HomeButtonAction::CreateClipping:
+        readerOverlayOpen_ = false;
+        startSelection(-1, -1, ClipSelectionActivity::Mode::Clip);
+        return;
+      default:
+        break;
+    }
+
+    if (mappedInput.wasPowerSingleClick() && !mappedInput.wasReleased(MappedInputManager::Button::Down)) {
+      if (SETTINGS.shortPwrBtn == CrossPointSettings::SHORT_PWRBTN::CREATE_CLIPPING) {
+        readerOverlayOpen_ = false;
+        startSelection(-1, -1, ClipSelectionActivity::Mode::Clip);
+        return;
+      }
+      if (SETTINGS.shortPwrBtn == CrossPointSettings::SHORT_PWRBTN::PWR_READER_MENU) {
+        readerOverlayOpen_ = !readerOverlayOpen_;
+        requestUpdate();
+        return;
+      }
+    }
+
+    const auto [prevTriggered, nextTriggered, fromTilt] = ReaderUtils::detectPageTurn(mappedInput);
+    if (prevTriggered || nextTriggered) {
+      if (!fromTilt && SETTINGS.longPressButtonBehavior == CrossPointSettings::ORIENTATION_CHANGE &&
+          mappedInput.getHeldTime() >= ReaderUtils::SKIP_HOLD_MS) {
+        cycleReaderOrientation(!nextTriggered);
+        return;
+      }
       readerOverlayOpen_ = false;
-      turnPage(1);
+      turnPage(nextTriggered ? 1 : -1);
       return;
     }
-    if (mappedInput.wasReleased(MappedInputManager::Button::PageBack)) {
-      readerOverlayOpen_ = false;
-      turnPage(-1);
+
+    int longPressX = 0;
+    int longPressY = 0;
+    const bool settled = !everShown_ || millis() - phaseShownAtMs_ >= kSettleMs;
+    if (!readerOverlayOpen_ && settled && mappedInput.wasScreenLongPress(longPressX, longPressY) &&
+        longPressX >= readerBodyRect_.x && longPressX < readerBodyRect_.right() && longPressY >= readerBodyRect_.y &&
+        longPressY < readerBodyRect_.bottom()) {
+      startSelection(longPressX, longPressY, ClipSelectionActivity::Mode::Clip);
       return;
     }
+
+    if (mappedInput.hasTouch() &&
+        (mappedInput.wasMenuGesture() ||
+         (SETTINGS.showReaderMenu == CrossPointSettings::READER_MENU_SWIPE_UP && mappedInput.wasReaderMenuSwipeUp()))) {
+      readerOverlayOpen_ = !readerOverlayOpen_;
+      requestUpdate();
+      return;
+    }
+
     // Vertical swipes turn pages, matching Wikipedia and Hacker News;
     // horizontal swipes are left alone so the left-edge Back gesture stays the
     // single definition of Back across apps_local.
-    const auto swipe = mappedInput.wasSwipe();
-    if (swipe == MappedInputManager::SwipeDir::Up) {
-      readerOverlayOpen_ = false;
-      turnPage(1);
-      return;
-    }
-    if (swipe == MappedInputManager::SwipeDir::Down) {
-      readerOverlayOpen_ = false;
-      turnPage(-1);
-      return;
+    if (SETTINGS.touchReaderControls) {
+      const auto swipe = mappedInput.wasSwipe();
+      if (swipe == MappedInputManager::SwipeDir::Up && ReaderUtils::gestureAllowsSwipe(SETTINGS.pageTurnGesture)) {
+        readerOverlayOpen_ = false;
+        turnPage(1);
+        return;
+      }
+      if (swipe == MappedInputManager::SwipeDir::Down &&
+          ReaderUtils::gestureAllowsSwipe(SETTINGS.previousPageGesture)) {
+        readerOverlayOpen_ = false;
+        turnPage(-1);
+        return;
+      }
     }
   }
 
@@ -827,14 +1001,23 @@ void InstapaperActivity::loop() {
           const int w = renderer.getScreenWidth();
           const int h = renderer.getScreenHeight();
           const bool inCenter = tapX >= w / 3 && tapX < (w * 2) / 3 && tapY >= h / 3 && tapY < (h * 2) / 3;
-          if (inCenter) {
+          if (inCenter && SETTINGS.showReaderMenu == CrossPointSettings::READER_MENU_TAP) {
             readerOverlayOpen_ = true;
             requestUpdate();
-          } else {
-            const bool inverted = SETTINGS.pageTurnGesture == CrossPointSettings::INVERTED_TAP ||
-                                  SETTINGS.previousPageGesture == CrossPointSettings::INVERTED_TAP;
-            const bool goNext = inverted ? tapX < (w * 2) / 3 : tapX >= w / 3;
-            turnPage(goNext ? 1 : -1);
+          } else if (SETTINGS.touchReaderControls) {
+            const bool nextTaps = ReaderUtils::gestureAllowsTap(SETTINGS.pageTurnGesture);
+            const bool prevTaps = ReaderUtils::gestureAllowsTap(SETTINGS.previousPageGesture);
+            if (nextTaps || prevTaps) {
+              const bool inverted = SETTINGS.pageTurnGesture == CrossPointSettings::INVERTED_TAP ||
+                                    SETTINGS.previousPageGesture == CrossPointSettings::INVERTED_TAP;
+              const bool nextZone = inverted ? tapX < (w * 2) / 3 : tapX >= w / 3;
+              const bool goNext = nextTaps && (!prevTaps || nextZone);
+              const bool goPrev = prevTaps && (!nextTaps || !nextZone);
+              if (goNext)
+                turnPage(1);
+              else if (goPrev)
+                turnPage(-1);
+            }
           }
         }
       }
@@ -1200,7 +1383,9 @@ void InstapaperActivity::openArticle(const int64_t id, const bool persistResume)
   undoArchiveId_ = 0;
   openId_ = id;
   readerTitle_ = article->title;
+  readerDomain_ = article->domain;
   readerMeta_ = formatArticleMeta(*article);
+  readerSession_.reset();
   phase_ = Phase::Reading;
   // topLine_ is placed in render(), where the line count is finally known:
   // measuring needs a draw target. Marked with needsInitialPlacement_ so that
@@ -1213,6 +1398,7 @@ void InstapaperActivity::openArticle(const int64_t id, const bool persistResume)
   needsInitialPlacement_ = true;
   pageTurned_ = false;
   readerOverlayOpen_ = false;
+  showStatusMessage_ = false;
   hasNextArticle_ = nextUnreadArticleId(id) != 0;
   pagesUntilFullRefresh_ = 1;
   if (persistResume) library_.saveResumeId(id);
@@ -1243,6 +1429,175 @@ void InstapaperActivity::flushProgressToCard() {
   if (!progressDirtyOnCard_) return;
   library_.saveIndex();
   progressDirtyOnCard_ = false;
+}
+
+void InstapaperActivity::flushReadingSession() {
+  if (openId_ == 0) {
+    readerSession_.reset();
+    return;
+  }
+  const std::string path = std::string(instapaper::Library::directory()) + "/" + instapaper::articleFileName(openId_);
+  // Pass endPercent = 0 (and cap progressBp below 10000) so Instapaper reading
+  // contributes to daily time and streaks without counting short web articles
+  // as finished books in Reading Stats.
+  readingstats::recordSession(path, readerTitle_, readerSession_, /*endPercent=*/0);
+  readerSession_.reset();
+}
+
+void InstapaperActivity::showStatusMessage(const StrId message) {
+  statusMessage_ = message;
+  showStatusMessage_ = true;
+  statusMessageAtMs_ = millis();
+  requestUpdate();
+}
+
+void InstapaperActivity::cycleReaderOrientation(const bool clockwise) {
+  saveProgress(/*writeToCard=*/false);
+  const uint8_t nextOrientation =
+      clockwise ? static_cast<uint8_t>((SETTINGS.orientation + 1) % CrossPointSettings::ORIENTATION_COUNT)
+                : static_cast<uint8_t>((SETTINGS.orientation - 1 + CrossPointSettings::ORIENTATION_COUNT) %
+                                       CrossPointSettings::ORIENTATION_COUNT);
+  SETTINGS.orientation = nextOrientation;
+  SETTINGS.saveToFile();
+  applyReaderOrientation();
+  cachedDocId_ = 0;
+  needsInitialPlacement_ = true;
+  readerOverlayOpen_ = false;
+  pagesUntilFullRefresh_ = 1;
+  requestUpdate();
+}
+
+std::unique_ptr<Page> InstapaperActivity::buildSelectionPage(const uint32_t firstLine) const {
+  if (readerFontId_ == 0 || readerLineHeight_ <= 0 || visibleLines_ == 0 || firstLine >= cachedLines_.size()) {
+    return nullptr;
+  }
+  const size_t scratchBytes =
+      sizeof(PlainSelectionLine) + kSelectionMaxLineBytes + 1 +
+      kSelectionMaxWords * (2 * sizeof(std::string) + sizeof(int16_t) + sizeof(EpdFontFamily::Style) +
+                            2 * sizeof(TextBlock::SourceRange) + sizeof(uint16_t) + 4);
+  auto heap = HalMemory::getDefaultHeap();
+  if (heap.freeBytes < scratchBytes + kSelectionHeapHeadroom || heap.largestBlockBytes < scratchBytes) {
+    LOG_ERR("INSTA", "Low heap for selection scratch");
+    return nullptr;
+  }
+  auto scratch = makeUniqueNoThrow<PlainSelectionLine>();
+  if (!scratch) return nullptr;
+  scratch->text.reserve(kSelectionMaxLineBytes);
+  scratch->words.reserve(kSelectionMaxWords);
+  scratch->positions.reserve(kSelectionMaxWords);
+  scratch->styles.reserve(kSelectionMaxWords);
+  scratch->ranges.reserve(kSelectionMaxWords);
+  scratch->visualOrder.reserve(kSelectionMaxWords);
+  scratch->visualWords.reserve(kSelectionMaxWords);
+  scratch->visualRanges.reserve(kSelectionMaxWords);
+
+  auto page = makeUniqueNoThrow<Page>();
+  if (!page) return nullptr;
+  const uint32_t lastLine = std::min<uint32_t>(firstLine + visibleLines_, static_cast<uint32_t>(cachedLines_.size()));
+  const size_t pageBytes = (lastLine - firstLine) * (sizeof(PageLine) + sizeof(std::unique_ptr<PageElement>));
+  heap = HalMemory::getDefaultHeap();
+  if (heap.freeBytes < pageBytes + kSelectionHeapHeadroom || heap.largestBlockBytes < pageBytes) return nullptr;
+  page->elements.reserve(lastLine - firstLine);
+
+  for (uint32_t row = firstLine; row < lastLine; ++row) {
+    const LineSpan& span = cachedLines_[row];
+    if (span.len == 0) continue;
+    const size_t cap = std::min<size_t>(span.len, kSelectionMaxLineBytes);
+    const size_t len =
+        static_cast<size_t>(utf8SafeTruncateBuffer(document_.c_str() + span.start, static_cast<int>(cap)));
+    if (len == 0) continue;
+    scratch->text.assign(document_.c_str() + span.start, len);
+    heap = HalMemory::getDefaultHeap();
+    const size_t lineBytes = len * (sizeof(TextBlock::SourceRange) + 12) + sizeof(TextBlock) + 1024;
+    if (heap.freeBytes < lineBytes + kSelectionHeapHeadroom || heap.largestBlockBytes < lineBytes) return nullptr;
+    scratch->layout(renderer, readerFontId_, span.start);
+    if (scratch->words.empty()) continue;
+    auto block = scratch->pack();
+    if (!block || !block->valid()) return nullptr;
+    auto element =
+        makeUniqueNoThrow<PageLine>(std::move(block), 0, static_cast<int16_t>((row - firstLine) * readerLineHeight_));
+    if (!element) return nullptr;
+    page->elements.push_back(std::move(element));
+  }
+  return page;
+}
+
+void InstapaperActivity::startSelection(const int initialX, const int initialY,
+                                        const ClipSelectionActivity::Mode mode) {
+  if (phase_ != Phase::Reading || cachedLines_.empty() || visibleLines_ == 0 || readerLineHeight_ <= 0) return;
+
+  std::vector<std::unique_ptr<Page>> pages;
+  pages.reserve(kSelectionPageWindow);
+  for (size_t p = 0; p < kSelectionPageWindow; ++p) {
+    const uint32_t firstLine = topLine_ + static_cast<uint32_t>(p) * visibleLines_;
+    if (firstLine >= lineCount_) break;
+    auto page = buildSelectionPage(firstLine);
+    if (!page) break;
+    pages.push_back(std::move(page));
+  }
+  if (pages.empty()) {
+    requestUpdate();
+    return;
+  }
+
+  const int marginLeft = readerBodyRect_.x;
+  const int marginTop = readerBodyRect_.y + readerTextTopOffset_;
+  const uint32_t origTopLine = topLine_;
+  auto activity = makeUniqueNoThrow<ClipSelectionActivity>(renderer, mappedInput, std::move(pages), marginLeft,
+                                                           marginTop, initialX, initialY, mode);
+  if (!activity) {
+    LOG_ERR("INSTA", "OOM: ClipSelectionActivity");
+    requestUpdate();
+    return;
+  }
+  activity->setAllowBookmark(false);
+
+  startActivityForResult(std::move(activity), [this, marginLeft, marginTop, origTopLine](const ActivityResult& result) {
+    if (result.isCancelled) {
+      requestUpdate();
+      return;
+    }
+    const auto& clipping = std::get<ClippingResult>(result.data);
+    if (clipping.endPageOffset > 0 && visibleLines_ > 0) {
+      const uint32_t newTop = origTopLine + static_cast<uint32_t>(clipping.endPageOffset) * visibleLines_;
+      if (newTop < lineCount_) {
+        topLine_ = newTop;
+        saveProgress(/*writeToCard=*/false);
+        if (progressDirtyOnCard_) progressSaveAtMs_ = millis() + 1500;
+      }
+    }
+
+    const uint32_t startTop = origTopLine + static_cast<uint32_t>(clipping.startPageOffset) * visibleLines_;
+    const instapaper::Pages startPages = instapaper::pagesFor(startTop, visibleLines_, lineCount_);
+
+    if (clipping.action == ClippingResult::Action::Lookup) {
+      auto page = buildSelectionPage(startTop < lineCount_ ? startTop : topLine_);
+      if (!page) {
+        requestUpdate();
+        return;
+      }
+      VocabularyContext vocabulary;
+      vocabulary.title = readerTitle_;
+      vocabulary.author = readerDomain_;
+      vocabulary.chapter = "Instapaper";
+      vocabulary.page = static_cast<uint16_t>(startPages.page);
+      vocabulary.startOffset = clipping.startOffset;
+      auto lookup = makeUniqueNoThrow<DictionaryWordSelectActivity>(renderer, mappedInput, std::move(page), marginLeft,
+                                                                    marginTop, clipping.text, std::move(vocabulary));
+      if (!lookup) {
+        LOG_ERR("INSTA", "OOM: DictionaryWordSelectActivity");
+        requestUpdate();
+        return;
+      }
+      startActivityForResult(std::move(lookup), [this](const ActivityResult&) { requestUpdate(); });
+      return;
+    }
+
+    const bool saved =
+        ClippingsManager::saveClipping(readerTitle_, readerDomain_.empty() ? "Instapaper" : readerDomain_, "Instapaper",
+                                       static_cast<int>(startPages.page), clipping.text);
+    showStatusMessage(saved ? StrId::STR_CLIPPING_SAVED : StrId::STR_CLIPPING_FAILED);
+  });
 }
 
 void InstapaperActivity::ensureLineCache(const int fontId, const int16_t width) {
@@ -1458,7 +1813,7 @@ void InstapaperActivity::displayReaderPage(fui::DrawTarget& target, const fui::R
                                            const uint32_t firstLine, const bool overlayShown) {
   ReaderUtils::ReaderRefreshScope refreshScope;
   const auto grayscale = renderer.grayscaleCapabilities(HalDisplay::GrayscaleMode::Overlay);
-  const bool useGray = !overlayShown && SETTINGS.textAntiAliasing && grayscale.supported();
+  const bool useGray = !overlayShown && !showStatusMessage_ && SETTINGS.textAntiAliasing && grayscale.supported();
   const bool tiledGray = useGray && grayscale.stripUploads;
   const bool overlapRefresh = tiledGray && grayscale.asyncBase;
   const bool combinedBase = tiledGray && grayscale.base == HalDisplay::GrayscaleBase::Combined;
@@ -1556,6 +1911,7 @@ void InstapaperActivity::closeArticle() {
   // Persist the current reading position before leaving, then clear the resume
   // marker because the reader deliberately returned to the queue.
   saveProgress(/*writeToCard=*/true);
+  flushReadingSession();
   library_.saveResumeId(0);
   {
     // A paint still running reads these from the other core, and the next one
@@ -1566,11 +1922,14 @@ void InstapaperActivity::closeArticle() {
     openId_ = 0;
     needsInitialPlacement_ = false;
     readerOverlayOpen_ = false;
+    showStatusMessage_ = false;
     cachedLines_.clear();
     cachedLines_.shrink_to_fit();
     cachedDocId_ = 0;
     document_.clear();
     document_.shrink_to_fit();
+    readerDomain_.clear();
+    readerDomain_.shrink_to_fit();
     readerMeta_.clear();
     readerMeta_.shrink_to_fit();
     if (auto* fcm = renderer.getFontCacheManager()) {
@@ -1619,6 +1978,7 @@ void InstapaperActivity::archiveAndNext() {
     return;
   }
   saveProgress(/*writeToCard=*/false);
+  flushReadingSession();
   instapaper::Article* article = library_.find(id);
   if (article != nullptr) {
     article->archivePending = true;
@@ -1680,9 +2040,11 @@ void InstapaperActivity::undoArchive() {
 void InstapaperActivity::turnPage(const int delta) {
   if (phase_ != Phase::Reading || visibleLines_ == 0) return;
   const uint32_t nextTop = instapaper::turnedTopLine(topLine_, visibleLines_, lineCount_, delta);
+  readerSession_.noteTurn(delta > 0, nextTop != topLine_);
   if (nextTop == topLine_) return;
   topLine_ = nextTop;
   pageTurned_ = true;
+  showStatusMessage_ = false;
   // Kick off the render immediately; persist index.tsv once the user pauses
   // paging (or immediately on close/sleep) so SD writes never add page latency.
   requestUpdate();
@@ -1804,6 +2166,11 @@ void InstapaperActivity::render(RenderLock&&) {
                                                        : body;
       visibleLines_ = fui::textAreaVisibleLines(fitBody, lineHeight);
       if (visibleLines_ == 0 && body.height > 0 && lineHeight > 0) visibleLines_ = 1;
+      readerBodyRect_ = body;
+      readerLineHeight_ = lineHeight;
+      readerTextTopOffset_ =
+          lineHeight > nativeLineHeight ? static_cast<int16_t>((lineHeight - nativeLineHeight) / 2) : 0;
+      readerFontId_ = readerFont;
 
       ensureLineCache(readerFont, body.width);
       lineCount_ = static_cast<uint32_t>(cachedLines_.size());
@@ -1866,6 +2233,9 @@ void InstapaperActivity::render(RenderLock&&) {
 
       drawCachedPage(target, body, tokens.bodyText, lineHeight, pageTop);
       instapaperui::buildReaderChrome(screen, model);
+      if (showStatusMessage_) {
+        GUI.drawPopup(renderer, I18N.get(statusMessage_));
+      }
       grayBodyRect = body;
       grayBodyStyle = tokens.bodyText;
       grayLineHeight = lineHeight;
@@ -2075,6 +2445,9 @@ void InstapaperActivity::render(RenderLock&&) {
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
   if (reading) {
     displayReaderPage(target, grayBodyRect, grayBodyStyle, grayLineHeight, pageTop, overlayShown);
+    const float prog = instapaper::progressFor(pageTop, visibleLines_, lineCount_);
+    const int progressBp = std::clamp(static_cast<int>(prog * 10000.0f + 0.5f), 0, 9999);
+    readerSession_.onRenderComplete(static_cast<uint32_t>(millis()), static_cast<int64_t>(nowOrZero()), progressBp);
   } else {
     renderer.displayBuffer();
   }
