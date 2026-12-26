@@ -2,6 +2,5 @@
 
 ### What is new in 1.16.7
 
-- Reclaim DRAM for large-queue sync, silent saved-Wi-Fi join, and multi-batch drain (#378)
-- Crossplay 1.16.7
+- Instapaper: joins your saved Wi-Fi by itself and downloads long reading lists in one sync. Thanks, sarefo
 
