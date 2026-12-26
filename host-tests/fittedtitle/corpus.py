@@ -43,6 +43,8 @@ def c_string(s):
             out.append('\\"')
         elif ch == "\\":
             out.append("\\\\")
+        elif ch == "?":  # "??)" is a trigraph
+            out.append("\\?")
         elif 0x20 <= byte < 0x7F:
             out.append(ch)
         else:
@@ -103,7 +105,7 @@ def table_titles(path, opener, pattern):
 
 
 def xkcd_pack():
-    """-> (label, [titles]). Empty list when no pack is reachable."""
+    """-> (label, [titles], [alt texts]). Empty lists when no pack is reachable."""
     candidates = []
     if os.environ.get("XKCD_PACK"):
         candidates.append(pathlib.Path(os.environ["XKCD_PACK"]))
@@ -149,6 +151,7 @@ def xkcd_pack():
         if magic != 0x44434B58 or version != pack_format_version():
             continue
         titles = []
+        alts = []
         for i in range(count):
             at = 16 + i * 40
             if at + 40 > len(idx):
@@ -157,10 +160,14 @@ def xkcd_pack():
             end = txt.find(b"\0", text_offset)
             if end < 0:
                 break
+            alt_end = txt.find(b"\0", end + 1)
+            if alt_end < 0:
+                break
             titles.append(txt[text_offset:end].decode("ascii", "replace"))
+            alts.append(txt[end + 1 : alt_end].decode("ascii", "replace"))
         if titles:
-            return ("%s (format v%d)" % (pack, version), titles)
-    return ("NO PACK FOUND (none reachable at format v%d)" % pack_format_version(), [])
+            return ("%s (format v%d)" % (pack, version), titles, alts)
+    return ("NO PACK FOUND (none reachable at format v%d)" % pack_format_version(), [], [])
 
 
 def bindings():
@@ -215,7 +222,7 @@ def main():
         "kWalkPages[] = {",
         r'\{"([^"]+)",\s*(?:true|false),',
     )
-    label, xkcd = xkcd_pack()
+    label, xkcd, alts = xkcd_pack()
     ids, faces, values = bindings()
 
     lines = [
@@ -271,6 +278,13 @@ def main():
         '    "",  // never empty, so the array is well formed with no pack',
         "};",
         "inline constexpr int kXkcdTitleCount = %d;" % len(xkcd),
+        "",
+        "inline constexpr const char* kXkcdAlts[] = {",
+    ]
+    lines += ["    %s," % c_string(t) for t in alts]
+    lines += [
+        '    "",',
+        "};",
         "",
         "// The font ids themselves. ToyboxFonts.h declares them next to a",
         "// GfxRenderer include, so a freestanding suite reads them from here.",

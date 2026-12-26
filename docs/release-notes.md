@@ -21,6 +21,11 @@ Everything above the marker is written by hand.
 
 <!-- releases, newest first -->
 
+### 1.16.8
+
+- xkcd: long titles and hover text are shown whole, and the front screen always names the newest comic. Thanks, jkusa-jr
+- EEGO A4: blacks in games no longer fade while the screen sits still. Thanks, fedede
+
 ### 1.16.7
 
 - Instapaper: joins your saved Wi-Fi by itself and downloads long reading lists in one sync. Thanks, sarefo

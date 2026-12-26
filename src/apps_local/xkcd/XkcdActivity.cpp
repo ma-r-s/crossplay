@@ -106,14 +106,7 @@ void XkcdActivity::onEnter() {
   gapFlags_ = makeUniqueNoThrow<uint8_t[]>(static_cast<size_t>(kMaxGapRows));
 
   archiveOpen_ = openArchive();
-  if (archiveOpen_) {
-    loadReadState();
-    // The headline offers the newest comic on the card.
-    xkcd::Comic newest{};
-    if (archive_.at(*indexSrc_, archive_.count() - 1, newest)) {
-      xkcd::readTitle(*textSrc_, newest, title_, sizeof(title_));
-    }
-  }
+  if (archiveOpen_) loadReadState();
   view_ = View::Menu;
   requestUpdate();
 }
@@ -169,6 +162,12 @@ bool XkcdActivity::openArchive() {
   if (!archive_.open(*indexSrc_)) {
     LOG_ERR("XKCD", "%s is not a pack this build can read", kIndexPath);
     return false;
+  }
+  // The front screen offers the newest comic on the card.
+  latestTitle_[0] = '\0';
+  xkcd::Comic newest{};
+  if (archive_.at(*indexSrc_, archive_.count() - 1, newest)) {
+    xkcd::readTitle(*textSrc_, newest, latestTitle_, sizeof(latestTitle_));
   }
   LOG_INF("XKCD", "pack open: %d comics, newest #%u", archive_.count(), archive_.maxNum());
   return true;
@@ -585,6 +584,10 @@ void XkcdActivity::loop() {
     handleAction(forward ? xkcdui::ActionPanDown : xkcdui::ActionPanUp, 0);
     return;
   }
+  if (view_ == View::Alt && (forward || backward)) {
+    handleAction(forward ? xkcdui::ActionAltNext : xkcdui::ActionAltPrevious, 0);
+    return;
+  }
   if (view_ == View::List && (forward || backward)) {
     handleAction(forward ? xkcdui::ActionPageOlder : xkcdui::ActionPageNewer, 0);
     return;
@@ -731,8 +734,21 @@ void XkcdActivity::handleAction(const fui::ActionId action, const int16_t value)
       }
       break;
     case xkcdui::ActionShowAlt:
+      altPage_ = 0;
       view_ = View::Alt;
       requestUpdate();
+      break;
+    case xkcdui::ActionAltNext:
+      if (altPage_ + 1 < altPages_) {
+        ++altPage_;
+        requestUpdate();
+      }
+      break;
+    case xkcdui::ActionAltPrevious:
+      if (altPage_ > 0) {
+        --altPage_;
+        requestUpdate();
+      }
       break;
     case xkcdui::ActionDismiss:
       view_ = View::Reader;
@@ -970,13 +986,18 @@ bool XkcdActivity::fetchOne(const uint16_t num, char* whyNot, const int whyNotCa
 
   char img[192];
   char title[64];
-  char alt[512];
+  auto alt = makeUniqueNoThrow<char[]>(xkcd::kAltBytes);
+  if (!alt) {
+    LOG_ERR("XKCD", "OOM: %d bytes for the alt text", xkcd::kAltBytes);
+    snprintf(whyNot, whyNotCap, "Not enough memory for #%u.", static_cast<unsigned>(num));
+    return false;
+  }
   if (!field("img", img, sizeof(img), false)) {
     snprintf(whyNot, whyNotCap, "#%u has no artwork.", static_cast<unsigned>(num));
     return false;
   }
   field("safe_title", title, sizeof(title), true);
-  field("alt", alt, sizeof(alt), true);
+  field("alt", alt.get(), xkcd::kAltBytes, true);
 
   // THE PUMP LIVES HERE, not only in runUpdate()'s loop, and that is not
   // belt-and-braces. InputManager::update() debounces by COMMITTING A STATE
@@ -1110,7 +1131,7 @@ bool XkcdActivity::fetchOne(const uint16_t num, char* whyNot, const int whyNotCa
     return false;
   }
   texts.write(reinterpret_cast<const uint8_t*>(title), strlen(title) + 1);
-  texts.write(reinterpret_cast<const uint8_t*>(alt), strlen(alt) + 1);
+  texts.write(reinterpret_cast<const uint8_t*>(alt.get()), strlen(alt.get()) + 1);
   texts.close();
 
   xkcd::Comic c{};
@@ -1335,7 +1356,7 @@ void XkcdActivity::render(RenderLock&&) {
       model.hasArchive = archiveOpen_;
       if (archiveOpen_) {
         model.latestNum = archive_.maxNum();
-        model.latestTitle = title_;
+        model.latestTitle = latestTitle_;
         model.comicCount = archive_.count();
         model.readCount = readCount_;
         model.waiting = waiting_;
@@ -1409,7 +1430,8 @@ void XkcdActivity::render(RenderLock&&) {
       model.num = comic_.num;
       model.title = title_;
       model.alt = alt_;
-      xkcdui::buildAlt(screen, model);
+      model.page = altPage_;
+      altPages_ = xkcdui::buildAlt(screen, model);
       break;
     }
     case View::Updating:

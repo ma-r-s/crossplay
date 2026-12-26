@@ -227,6 +227,10 @@ int readTitle(ByteSource& text, const Comic& c, char* out, int cap);
 // read xkcd. It is a first-class screen here rather than a tooltip.
 int readAlt(ByteSource& text, const Comic& c, char* out, int cap);
 
+// Room for the longest alt text with its terminator. The archive's longest is
+// 816 characters (#1363).
+constexpr int kAltBytes = 1536;
+
 // --- Which rendition is on screen ----------------------------------------
 
 // The page view is the whole comic at panel width. The closer view is the

@@ -1,5 +1,6 @@
 #include "XkcdScreens.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <string>
 
@@ -546,27 +547,44 @@ void buildReaderBar(toybox::Screen& screen, const ReaderModel& model) {
 
 // --- The alt text --------------------------------------------------------
 
-void buildAlt(toybox::Screen& screen, const AltModel& model) {
+int buildAlt(toybox::Screen& screen, const AltModel& model) {
   char title[64];
   snprintf(title, sizeof(title), "#%u", static_cast<unsigned>(model.num));
   chrome(screen, title);
 
-  fui::TextStyle head = owned(screen.theme().bodyText, fui::TextAlign::Left);
-  screen.target().text(screen.takeTop(30, toybox::kGutter), model.title, head);
+  const fui::TextStyle prose = owned(screen.theme().bodyText, fui::TextAlign::Left);
+  const int16_t lineHeight = screen.target().lineHeight(prose.font);
+
+  fui::TextStyle head = prose;
+  const bool twoLines = screen.target().measureText(head.font, model.title, head).width > screen.body().width;
+  head.maxLines = twoLines ? 2 : 1;
+  const int16_t headHeight = static_cast<int16_t>(30 + (twoLines ? lineHeight : 0));
+  // A title on two lines reads as the start of the text without a wider gap.
+  const int16_t gap = twoLines ? toybox::kGutter * 2 : toybox::kGutter;
+  screen.target().text(screen.takeTop(headHeight, gap), model.title, head);
 
   fui::TextAreaProps text;
   text.text = model.alt;
-  text.style = owned(screen.theme().bodyText, fui::TextAlign::Left);
+  text.style = prose;
   text.showCaret = false;
-  screen.textArea(text, static_cast<int16_t>(screen.body().height - toybox::kPillHeight - toybox::kGutter));
+  const int16_t height = static_cast<int16_t>(screen.body().height - toybox::kPillHeight - toybox::kGutter);
+  const uint32_t lines = fui::textAreaMeasure(screen.target(), screen.body().width, model.alt, prose, 0).lineCount;
+  const uint32_t perPage =
+      std::max<uint32_t>(1, fui::textAreaVisibleLines(fui::makeRect(0, 0, screen.body().width, height), lineHeight));
+  const int pages = std::max(1, static_cast<int>((lines + perPage - 1) / perPage));
+  const int page = std::clamp(model.page, 0, pages - 1);
+  text.topLine = static_cast<uint32_t>(page) * perPage;
+  screen.textArea(text, height);
 
+  const bool last = page + 1 == pages;
   const fui::Rect safe = screen.frame().safeRect();
   fui::ButtonProps back;
-  back.label = "BACK TO THE COMIC";
-  back.action = ActionDismiss;
+  back.label = last ? "BACK TO THE COMIC" : "MORE";
+  back.action = last ? ActionDismiss : ActionAltNext;
   screen.button(back, fui::makeRect(static_cast<int16_t>(safe.x + toybox::kMargin),
                                     static_cast<int16_t>(safe.bottom() - toybox::kMargin - toybox::kPillHeight),
                                     static_cast<int16_t>(safe.width - toybox::kMargin * 2), toybox::kPillHeight));
+  return pages;
 }
 
 // --- Notices -------------------------------------------------------------

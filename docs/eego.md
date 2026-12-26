@@ -116,6 +116,11 @@ its own: put it to sleep while it is on a USB cable and it takes about 9 seconds
 longer, under the sleep popup. After three of those it uses the middle reading;
 until then it uses the stock value.
 
+Blacks can also fade from being driven too often. A small change on screen, such
+as a letter or a game move, leaves the pixels that are already black alone, and
+every tenth one in a row drives them again. A new screen, a repaint of the same
+screen and a page turn always drive them.
+
 ## Hardware verification
 
 What a first owner should check, in order, before trusting it with books:
