@@ -568,6 +568,10 @@ bool ActivityManager::isForegroundHomeShown() const {
 
 bool ActivityManager::remoteShortcut(const bool readerMenu) {
   if (!isForegroundReader()) return false;
+  if (currentActivity->handlesDirectRemoteInput()) {
+    if (RenderLock::peek() || requestedUpdate.load()) return false;
+    return currentActivity->handleRemoteShortcut(readerMenu);
+  }
   auto* reader = static_cast<ReaderActivity*>(currentActivity.get());
   if (!remoteTurnAccepted(reader->pageRendered.load(std::memory_order_acquire), RenderLock::peek(),
                           reader->inputOverPage())) {
@@ -578,6 +582,10 @@ bool ActivityManager::remoteShortcut(const bool readerMenu) {
 
 bool ActivityManager::remoteTurn(const bool forward, const bool chapter) {
   if (!isRemoteReaderContext() || mappedInput.hasRemoteClick()) return false;
+  if (currentActivity->handlesDirectRemoteInput()) {
+    if (RenderLock::peek() || requestedUpdate.load()) return false;
+    return currentActivity->handleRemoteTurn(forward, chapter);
+  }
   auto* reader = isForegroundReader() ? static_cast<ReaderActivity*>(currentActivity.get()) : nullptr;
   if (!reader || reader->inputOverPage()) {
     return !chapter && remoteClick(forward ? RemoteButton::Next : RemoteButton::Previous);

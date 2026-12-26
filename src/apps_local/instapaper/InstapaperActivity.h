@@ -26,6 +26,7 @@
 
 #include <I18n.h>
 
+#include <atomic>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -56,6 +57,12 @@ class InstapaperActivity final : public Activity {
   void prepareForSleep() override;
   void render(RenderLock&&) override;
   bool isReaderActivity() const override { return phase_ == Phase::Reading; }
+  bool acceptsRemoteInput() const override {
+    return phase_ == Phase::Reading && !needsInitialPlacement_.load(std::memory_order_acquire);
+  }
+  bool handlesDirectRemoteInput() const override { return phase_ == Phase::Reading; }
+  bool handleRemoteTurn(bool forward, bool chapter) override;
+  bool handleRemoteShortcut(bool readerMenu) override;
   bool handleForcedRefresh() override;
 
  private:
@@ -206,7 +213,7 @@ class InstapaperActivity final : public Activity {
   int cachedFontId_ = 0;
   int16_t cachedBodyWidth_ = 0;
 
-  bool needsInitialPlacement_ = false;
+  std::atomic<bool> needsInitialPlacement_{false};
   // Set by turnPage(), cleared per opening: see instapaper::positionWorthSaving().
   bool pageTurned_ = false;
   bool readerOverlayOpen_ = false;
