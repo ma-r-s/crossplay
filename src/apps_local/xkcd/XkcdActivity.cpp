@@ -106,14 +106,7 @@ void XkcdActivity::onEnter() {
   gapFlags_ = makeUniqueNoThrow<uint8_t[]>(static_cast<size_t>(kMaxGapRows));
 
   archiveOpen_ = openArchive();
-  if (archiveOpen_) {
-    loadReadState();
-    // The headline offers the newest comic on the card.
-    xkcd::Comic newest{};
-    if (archive_.at(*indexSrc_, archive_.count() - 1, newest)) {
-      xkcd::readTitle(*textSrc_, newest, title_, sizeof(title_));
-    }
-  }
+  if (archiveOpen_) loadReadState();
   view_ = View::Menu;
   requestUpdate();
 }
@@ -169,6 +162,12 @@ bool XkcdActivity::openArchive() {
   if (!archive_.open(*indexSrc_)) {
     LOG_ERR("XKCD", "%s is not a pack this build can read", kIndexPath);
     return false;
+  }
+  // The front screen offers the newest comic on the card.
+  latestTitle_[0] = '\0';
+  xkcd::Comic newest{};
+  if (archive_.at(*indexSrc_, archive_.count() - 1, newest)) {
+    xkcd::readTitle(*textSrc_, newest, latestTitle_, sizeof(latestTitle_));
   }
   LOG_INF("XKCD", "pack open: %d comics, newest #%u", archive_.count(), archive_.maxNum());
   return true;
@@ -1357,7 +1356,7 @@ void XkcdActivity::render(RenderLock&&) {
       model.hasArchive = archiveOpen_;
       if (archiveOpen_) {
         model.latestNum = archive_.maxNum();
-        model.latestTitle = title_;
+        model.latestTitle = latestTitle_;
         model.comicCount = archive_.count();
         model.readCount = readCount_;
         model.waiting = waiting_;

@@ -87,6 +87,7 @@ class XkcdActivity final : public Activity {
 
   xkcd::Archive archive_;
   bool archiveOpen_ = false;
+  char latestTitle_[64] = {0};
 
   View view_ = View::Menu;
 
