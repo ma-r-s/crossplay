@@ -70,8 +70,11 @@ A sync takes seconds. It ends on a screen that says what went each way: what
 it sent up (archives, reading positions) and what came down. A sync with
 nothing to send says only what came down.
 
-The first one on a large queue prepares 25 articles and says how many more are
-coming; press SYNC again for the rest.
+Articles come 25 at a time, and one press keeps going until they are all down.
+If it stops partway, the last screen says why; press SYNC again for the rest.
+
+SYNC joins a Wi-Fi network you have saved by itself. The list of networks opens
+only when none of them answers. BACK stops it while it is connecting.
 
 ## Disconnecting
 
