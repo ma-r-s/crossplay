@@ -19,14 +19,17 @@ namespace toybox {
 #if FREEINK_DEVICE_EEGO_A4
 constexpr int kPanelLong = 768;
 constexpr int kPanelShort = 552;
+// The case rounds this panel's corners, so titles and bottom bars need more room
+// than on the square-cornered boards.
+constexpr int kMargin = 24;
 #else
 constexpr int kPanelLong = 800;
 constexpr int kPanelShort = 480;
+constexpr int kMargin = 16;
 #endif
 
 // Chrome. Chunkier than the reader's, because these are apps, not pages.
 constexpr int kHeaderHeight = 76;
-constexpr int kMargin = 16;
 constexpr int kGutter = 12;
 
 // Stroke weights. Playdate's guidance is a 2px minimum so strokes do not look

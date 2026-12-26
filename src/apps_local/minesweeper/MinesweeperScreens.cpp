@@ -19,7 +19,12 @@ namespace ms = minesweeper;
 // the game -- the field grows, the game does not. No gap between cells: a
 // minefield is a continuous surface, and gaps would make eighty separate
 // objects out of one.
-constexpr int16_t kCell = 60;
+// A shorter panel gives up cell size, so the field stays clear of the bar below it.
+constexpr int16_t kBoardTop = toybox::kChromeHeight + toybox::kGutter + toybox::kRule;
+constexpr int16_t kFieldRoom =
+    toybox::kPanelLong - toybox::kMargin - toybox::kPillHeight - 8 - toybox::kRule - kBoardTop;
+constexpr int16_t kCell = kFieldRoom / ms::kRows < 60 ? kFieldRoom / ms::kRows : 60;
+static_assert(toybox::kPanelLong != 800 || kCell == 60, "the 800px boards keep the cell Mario passed");
 constexpr int16_t kBoardWidth = kCell * ms::kColumns;
 constexpr int16_t kBoardHeight = kCell * ms::kRows;
 
@@ -29,7 +34,7 @@ constexpr int16_t kBoardHeight = kCell * ms::kRows;
 // owns, and the minefield's top edge and the header's bottom edge were one
 // line. Measured from the whole chrome now (band + gap + rule), plus a gutter,
 // plus the bar's own weight.
-int16_t boardTop() { return static_cast<int16_t>(toybox::kChromeHeight + toybox::kGutter + toybox::kRule); }
+int16_t boardTop() { return kBoardTop; }
 
 // The mark on a flagged cell and beside the counter.
 //

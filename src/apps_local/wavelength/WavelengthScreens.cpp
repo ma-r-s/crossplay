@@ -548,7 +548,9 @@ void renderPassLeft(toybox::Screen& screen, const PassModel& model) {
   // all. The pole word stays huge; the sentence around it does not need to be.
   const int16_t titleH = toybox::kDisplayCut.lineHeight;
   const int16_t lineH = toybox::kButtonCut.lineHeight;
-  const int16_t passY = static_cast<int16_t>(screen.body().y + 170);
+  // 170 on the 800px panels. A shorter one starts higher, so the last line clears
+  // the button.
+  const int16_t passY = static_cast<int16_t>(screen.body().y + 170 - (800 - toybox::kPanelLong) * 3 / 2);
   caps(screen, fui::makeRect(toybox::kMargin, passY, inner, titleH), "PASS THE DEVICE", toybox::kBodyFont,
        fui::TextAlign::Center);
   const int16_t leftY = static_cast<int16_t>(passY + titleH + 12);
