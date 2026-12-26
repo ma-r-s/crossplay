@@ -32,7 +32,7 @@ bool readWholeFile(const char* path, std::string& out) {
     out.append(buffer, static_cast<size_t>(n));
   }
   file.close();
-  return true;
+  return n >= 0 && out.size() == fileSize;
 }
 
 bool writeWholeFile(const char* path, const std::string& text) {
@@ -68,18 +68,36 @@ std::string Library::pathFor(const int64_t id) const { return std::string(kDir) 
 
 std::string Library::partPathFor(const int64_t id) const { return pathFor(id) + ".part"; }
 
-void Library::load() {
-  if (loaded_) return;
-  loaded_ = true;
+bool Library::load() {
+  if (loaded_) return true;
+  if (!Storage.ready()) {
+    LOG_ERR(kTag, "storage not ready; refusing to read index");
+    return false;
+  }
+  if (!Storage.exists(kIndex)) {
+    if (hadIndex_) {
+      LOG_ERR(kTag, "%s vanished; refusing to treat as empty", kIndex);
+      return false;
+    }
+    articles_.clear();
+    loaded_ = true;
+    return true;
+  }
   std::string text;
-  if (!readWholeFile(kIndex, text)) return;  // nothing synced yet is not an error
+  if (!readWholeFile(kIndex, text)) {
+    LOG_ERR(kTag, "cannot read %s", kIndex);
+    return false;
+  }
   if (!parseIndex(text, articles_)) {
     LOG_ERR(kTag, "the index is not in our format; leaving it alone");
     articles_.clear();
-    return;
+    return false;
   }
   sortForQueue(articles_);
+  loaded_ = true;
+  hadIndex_ = true;
   LOG_INF(kTag, "queue: %d articles", static_cast<int>(articles_.size()));
+  return true;
 }
 
 void Library::unload() {
@@ -96,8 +114,14 @@ Article* Library::find(const int64_t id) {
 }
 
 bool Library::saveIndex() {
+  if (!loaded_) {
+    LOG_ERR(kTag, "refusing to save unloaded index");
+    return false;
+  }
   Storage.ensureDirectoryExists(kDir);
-  return writeAtomically(kIndex, serializeIndex(articles_));
+  if (!writeAtomically(kIndex, serializeIndex(articles_))) return false;
+  hadIndex_ = true;
+  return true;
 }
 
 bool Library::readArticle(const int64_t id, std::string& out) const { return readWholeFile(pathFor(id).c_str(), out); }
@@ -198,6 +222,7 @@ void Library::wipeAccount() {
   // Authoritative-empty: the files are gone, so a later load() must not try to
   // read them back. loaded_ stays true precisely so it does not.
   loaded_ = true;
+  hadIndex_ = false;
 }
 
 }  // namespace instapaper

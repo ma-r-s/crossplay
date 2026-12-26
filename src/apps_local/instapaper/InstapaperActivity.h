@@ -88,6 +88,8 @@ class InstapaperActivity final : public Activity {
   bool doSyncPoll();
   bool doDownload();
   void finishSync();
+  std::string formatSyncSummary(bool includeWithheld) const;
+  void showSyncFailure(const std::string& message);
 
   void openArticle(int64_t id, bool persistResume = true);
   void closeArticle();
@@ -148,12 +150,11 @@ class InstapaperActivity final : public Activity {
   int lastArchived_ = 0;
   int lastFailed_ = 0;
   int lastWithheld_ = 0;
+  size_t lastQueueCount_ = 0;
   int syncCycle_ = 0;
   int totalDownloaded_ = 0;
-  int totalDownloadFailures_ = 0;
   int totalArchived_ = 0;
   int totalSentPositions_ = 0;
-  int totalFailed_ = 0;
   Step afterWifiStep_ = Step::None;
   const char* afterWifiMessage_ = "";
   // When contact with the bridge was first lost, or 0 while polls are getting
