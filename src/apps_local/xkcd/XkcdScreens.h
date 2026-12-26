@@ -62,6 +62,10 @@ enum : fui::ActionId {
 
   // First run: fetch the pre-built pack from the CrossPlay release.
   ActionDownloadPack = 418,
+
+  // Turning the pages of an alt text longer than the screen.
+  ActionAltNext = 419,
+  ActionAltPrevious = 420,
 };
 
 // --- The front door ------------------------------------------------------
@@ -157,6 +161,7 @@ struct AltModel {
   uint16_t num = 0;
   const char* title = "";
   const char* alt = "";
+  int page = 0;
 };
 
 // xkcd's alt text is the second half of most jokes and is hidden behind a
@@ -164,7 +169,10 @@ struct AltModel {
 // screen of its own rather than a tooltip, because there is nowhere to hover
 // and because on a short wide comic there is no room to put it under the art
 // without the layout jumping between comics.
-void buildAlt(toybox::Screen& screen, const AltModel& model);
+//
+// Returns how many pages the text takes. The button turns the page until the
+// last one, where it goes back to the comic.
+int buildAlt(toybox::Screen& screen, const AltModel& model);
 
 // --- Notices -------------------------------------------------------------
 

@@ -95,7 +95,10 @@ class XkcdActivity final : public Activity {
   int position_ = -1;
   xkcd::Position at_{};
   char title_[64] = {0};
-  char alt_[512] = {0};
+  char alt_[xkcd::kAltBytes] = {0};
+  // Which page of the alt text is up, and how many the last paint needed.
+  int altPage_ = 0;
+  int altPages_ = 1;
 
   // The browse list. A page at a time rather than the whole archive: 3281
   // records is 105KB and the screen shows eight.
