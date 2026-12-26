@@ -9,6 +9,11 @@
 #include <Memory.h>
 #include <Utf8.h>
 #include <WiFi.h>
+#if defined(FREEINK_NET_WOLFSSL)
+#include <TrustedTime.h>
+#include <esp_heap_caps.h>
+#include <esp_mac.h>
+#endif
 
 #include <algorithm>
 #include <cstdio>
@@ -19,6 +24,7 @@
 
 #include "../../CrossPointSettings.h"
 #include "../../SilentRestart.h"
+#include "../../WifiCredentialStore.h"
 #include "../../activities/network/WifiSelectionActivity.h"
 #include "../../activities/reader/ReaderUtils.h"
 #include "../../components/UITheme.h"
@@ -167,6 +173,9 @@ void InstapaperActivity::request(const Step next, const char* busyMessage) {
     RenderLock lock(*this);
     phase_ = Phase::Busy;
     busyMessage_ = busyMessage;
+    if (next != Step::Download && next != Step::JoinWifi) {
+      busyDetail_[0] = '\0';
+    }
     step_ = next;
   }
   // Paint the busy screen now. The work happens on the next loop pass, so the
@@ -174,19 +183,292 @@ void InstapaperActivity::request(const Step next, const char* busyMessage) {
   requestUpdate();
 }
 
+void InstapaperActivity::releaseQueueMemory() {
+  RenderLock lock(*this);
+  rows_.clear();
+  rows_.shrink_to_fit();
+  rowIds_.clear();
+  rowIds_.shrink_to_fit();
+  rowLabels_.clear();
+  rowLabels_.shrink_to_fit();
+  rowLabelFitted_.clear();
+  rowLabelFitted_.shrink_to_fit();
+  rowSubtitles_.clear();
+  rowSubtitles_.shrink_to_fit();
+  rowValues_.clear();
+  rowValues_.shrink_to_fit();
+  fittedTitleWidth_ = 0;
+  rowsFitted_ = false;
+  library_.unload();
+  if (auto* fcm = renderer.getFontCacheManager()) {
+    fcm->releaseSdFontCaches();
+    fcm->clearCache();
+  }
+}
+
+void InstapaperActivity::launchWifiPicker(const bool autoConnect) {
+  // No step until the picker answers: its push can wait a few passes for the
+  // Bluetooth page turner to let go of the radio, and loop() runs meanwhile.
+  step_ = Step::None;
+  WiFi.mode(WIFI_STA);
+  startActivityForResult(std::make_unique<WifiSelectionActivity>(renderer, mappedInput, autoConnect),
+                         [this](const ActivityResult& result) { onWifiChosen(!result.isCancelled); });
+}
+
 void InstapaperActivity::needNetwork(const Step next, const char* busyMessage) {
+  if (next == Step::SyncStart) {
+    syncCycle_ = 0;
+    totalDownloaded_ = 0;
+    totalArchived_ = 0;
+    totalSentPositions_ = 0;
+    downloadFailures_ = 0;
+    lastFailed_ = 0;
+    lastWithheld_ = 0;
+    lastQueueCount_ = 0;
+  }
+  // Reclaim queue strings, index rows, and SD/TTF font caches BEFORE bringing
+  // up Wi-Fi or opening TLS. On a 100+ article queue those hold ~50-60 KB of
+  // internal DRAM that esp_wifi_start()/lwIP need when the radio starts cold.
+  releaseQueueMemory();
   if (WiFi.status() == WL_CONNECTED) {
     request(next, busyMessage);
     return;
   }
-  // The picker is a child activity, and its result decides whether the step
-  // ever happens. Requesting the step first and connecting after would run it
-  // against a radio that is not up yet.
-  step_ = next;
-  busyMessage_ = busyMessage;
-  WiFi.mode(WIFI_STA);
-  startActivityForResult(std::make_unique<WifiSelectionActivity>(renderer, mappedInput),
-                         [this](const ActivityResult& result) { onWifiChosen(!result.isCancelled); });
+  afterWifiStep_ = next;
+  afterWifiMessage_ = busyMessage;
+
+  // Try joining a saved Wi-Fi network silently (last connected first, then any
+  // visible saved network by signal strength) without flashing the full picker.
+  // Fall back to the picker only if nothing is saved or no saved network joins.
+  if (!devmode::holdsRadio()) {
+    WIFI_STORE.loadFromFile();
+    if (WIFI_STORE.getCredentialCount() > 0) {
+      std::optional<WifiCredential> cred;
+      const std::string lastSsid = WIFI_STORE.getLastConnectedSsid();
+      if (!lastSsid.empty()) cred = WIFI_STORE.findCredential(lastSsid);
+      if (!cred.has_value() && WIFI_STORE.getCredentialCount() == 1) cred = WIFI_STORE.getCredentialAt(0);
+      if (cred.has_value()) {
+        std::snprintf(busyDetail_, sizeof(busyDetail_), "%s", cred->ssid.c_str());
+      } else {
+        busyDetail_[0] = '\0';
+      }
+      request(Step::JoinWifi, "CONNECTING");
+      return;
+    }
+  }
+  launchWifiPicker(/*autoConnect=*/true);
+}
+
+bool InstapaperActivity::doJoinWifi() {
+#if !defined(FREEINK_NET_WOLFSSL)
+  request(afterWifiStep_, afterWifiMessage_);
+  return true;
+#else
+  WIFI_STORE.loadFromFile();
+  const size_t savedCount = WIFI_STORE.getCredentialCount();
+  if (savedCount == 0) {
+    launchWifiPicker(/*autoConnect=*/false);
+    return false;
+  }
+
+  // Stand Developer Mode down for the join so DevMode::update() cannot race
+  // our WiFi.begin() when dev mode is enabled but still backing off. RAII keeps
+  // pause/resume strictly 1:1 across every early return.
+  struct DevModeYield {
+    DevModeYield() { devmode::pause(); }
+    ~DevModeYield() { devmode::resume(); }
+  };
+
+  enum class JoinOutcome : uint8_t { Connected, Failed, Cancelled };
+
+  {
+    DevModeYield devModeYield;
+
+    LOG_INF("INSTA", "silently joining saved Wi-Fi (saved=%u, dram=%u maxblk=%u)", static_cast<unsigned>(savedCount),
+            static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)),
+            static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)));
+    WiFi.persistent(false);
+    WiFi.mode(WIFI_STA);
+    // Match WifiSelectionActivity::attemptConnection() so multi-AP/mesh routers
+    // pick the strongest BSSID instead of the first channel hit.
+    WiFi.setScanMethod(WIFI_ALL_CHANNEL_SCAN);
+    WiFi.setSortMethod(WIFI_CONNECT_AP_BY_SIGNAL);
+    uint8_t mac[6] = {};
+    if (esp_read_mac(mac, ESP_MAC_WIFI_STA) == ESP_OK) {
+      char hostname[sizeof("CrossPlay-") + 12];
+      std::snprintf(hostname, sizeof(hostname), "CrossPlay-%02X%02X%02X%02X%02X%02X", mac[0], mac[1], mac[2], mac[3],
+                    mac[4], mac[5]);
+      WiFi.setHostname(hostname);
+    }
+
+    const auto setDetail = [&](const char* detail) {
+      bool changed = false;
+      {
+        RenderLock lock(*this);
+        if (std::strncmp(busyDetail_, detail, sizeof(busyDetail_) - 1) != 0) {
+          std::snprintf(busyDetail_, sizeof(busyDetail_), "%s", detail);
+          changed = true;
+        }
+      }
+      if (changed) requestUpdate(true);
+    };
+
+    const auto tryCredential = [&](const WifiCredential& cred, const unsigned long timeoutMs) -> JoinOutcome {
+      setDetail(cred.ssid.c_str());
+      // Radio off, not just disconnected: only a restart clears the last
+      // network's failure, which would otherwise be read as this one's.
+      WiFi.disconnect(true, true);
+      delay(100);
+      WiFi.begin(cred.ssid.c_str(), cred.password.empty() ? nullptr : cred.password.c_str());
+
+      const unsigned long attemptStart = millis();
+      const unsigned long deadline = attemptStart + timeoutMs;
+      while (static_cast<long>(deadline - millis()) > 0) {
+        const wl_status_t status = WiFi.status();
+        if (status == WL_CONNECTED) {
+          // Wait for DHCP IP assignment and a brief settle before opening TLS so
+          // the first POST right after a cold association does not drop on DNS/ARP.
+          const unsigned long ipDeadline = millis() + 2000;
+          while (WiFi.localIP() == IPAddress(0, 0, 0, 0) && static_cast<long>(ipDeadline - millis()) > 0) {
+            mappedInput.update();
+            if (mappedInput.wasReleased(MappedInputManager::Button::Back)) {
+              WiFi.disconnect(true);
+              WiFi.mode(WIFI_OFF);
+              showQueue();
+              return JoinOutcome::Cancelled;
+            }
+            delay(50);
+          }
+          delay(300);
+          LOG_INF("INSTA", "joined '%s' (rssi=%d)", cred.ssid.c_str(), static_cast<int>(WiFi.RSSI()));
+          if (halClock.isAvailable() &&
+              (!SETTINGS.clockHasBeenSynced || !clockfloor::trusted(static_cast<int64_t>(std::time(nullptr))))) {
+            if (halClock.syncFromNTP()) {
+              SETTINGS.clockHasBeenSynced = 1;
+              SETTINGS.saveToFile();
+            }
+          }
+          trustedtime::startSync();
+          WIFI_STORE.setLastConnectedSsid(cred.ssid);
+          return JoinOutcome::Connected;
+        }
+        // Fail fast when the AP is absent or rejected credentials instead of
+        // burning the whole timeout before trying other visible saved networks.
+        if (millis() - attemptStart >= 500 && (status == WL_NO_SSID_AVAIL || status == WL_CONNECT_FAILED)) {
+          LOG_INF("INSTA", "saved Wi-Fi '%s' failed fast (status=%d)", cred.ssid.c_str(), static_cast<int>(status));
+          return JoinOutcome::Failed;
+        }
+        mappedInput.update();
+        if (mappedInput.wasReleased(MappedInputManager::Button::Back)) {
+          WiFi.disconnect(true);
+          WiFi.mode(WIFI_OFF);
+          showQueue();
+          return JoinOutcome::Cancelled;
+        }
+        delay(80);
+      }
+
+      LOG_INF("INSTA", "saved Wi-Fi '%s' timed out (status=%d)", cred.ssid.c_str(), static_cast<int>(WiFi.status()));
+      return JoinOutcome::Failed;
+    };
+
+    std::vector<std::string> attempted;
+    attempted.reserve(savedCount);
+    const auto alreadyTried = [&](const std::string& ssid) {
+      return std::find(attempted.begin(), attempted.end(), ssid) != attempted.end();
+    };
+
+    // 1. Try the last connected network (or sole saved credential) directly for
+    // speed and hidden-SSID support.
+    std::optional<WifiCredential> primary;
+    const std::string lastSsid = WIFI_STORE.getLastConnectedSsid();
+    if (!lastSsid.empty()) primary = WIFI_STORE.findCredential(lastSsid);
+    if (!primary.has_value() && savedCount == 1) primary = WIFI_STORE.getCredentialAt(0);
+    if (primary.has_value()) {
+      attempted.push_back(primary->ssid);
+      const unsigned long timeoutMs = savedCount > 1 ? 10000 : 15000;
+      const JoinOutcome outcome = tryCredential(*primary, timeoutMs);
+      if (outcome == JoinOutcome::Connected) {
+        request(afterWifiStep_, afterWifiMessage_);
+        return true;
+      }
+      if (outcome == JoinOutcome::Cancelled) return false;
+    }
+
+    // 2. If other saved networks exist, scan and try every visible saved
+    // network in strongest-RSSI order (matching WifiSelectionActivity's
+    // auto-connect so away-from-home syncs still connect automatically).
+    if (savedCount > attempted.size()) {
+      setDetail("");
+      WiFi.disconnect(false);
+      delay(100);
+      WiFi.scanNetworks(/*async=*/true);
+
+      const unsigned long scanDeadline = millis() + 8000;
+      int16_t scanCount = WIFI_SCAN_RUNNING;
+      while (static_cast<long>(scanDeadline - millis()) > 0) {
+        scanCount = WiFi.scanComplete();
+        if (scanCount != WIFI_SCAN_RUNNING) break;
+        mappedInput.update();
+        if (mappedInput.wasReleased(MappedInputManager::Button::Back)) {
+          WiFi.scanDelete();
+          WiFi.disconnect(true);
+          WiFi.mode(WIFI_OFF);
+          showQueue();
+          return false;
+        }
+        delay(80);
+      }
+
+      struct Candidate {
+        std::string ssid;
+        int32_t rssi;
+      };
+      std::vector<Candidate> candidates;
+      if (scanCount > 0) {
+        for (int i = 0; i < scanCount; ++i) {
+          char ssidBuf[33];
+          strlcpy(ssidBuf, WiFi.SSID(i).c_str(), sizeof(ssidBuf));
+          if (ssidBuf[0] == '\0') continue;
+          const std::string ssid(ssidBuf);
+          if (alreadyTried(ssid) || !WIFI_STORE.hasSavedCredential(ssid)) continue;
+          const int32_t rssi = WiFi.RSSI(i);
+          auto it =
+              std::find_if(candidates.begin(), candidates.end(), [&](const Candidate& c) { return c.ssid == ssid; });
+          if (it == candidates.end()) {
+            candidates.push_back(Candidate{ssid, rssi});
+          } else if (rssi > it->rssi) {
+            it->rssi = rssi;
+          }
+        }
+        std::sort(candidates.begin(), candidates.end(),
+                  [](const Candidate& a, const Candidate& b) { return a.rssi > b.rssi; });
+      }
+      WiFi.scanDelete();
+
+      for (const Candidate& c : candidates) {
+        const auto cred = WIFI_STORE.findCredential(c.ssid);
+        if (!cred.has_value()) continue;
+        attempted.push_back(cred->ssid);
+        const JoinOutcome outcome = tryCredential(*cred, 10000);
+        if (outcome == JoinOutcome::Connected) {
+          request(afterWifiStep_, afterWifiMessage_);
+          return true;
+        }
+        if (outcome == JoinOutcome::Cancelled) return false;
+      }
+    }
+
+    LOG_INF("INSTA", "no saved Wi-Fi reachable; opening picker");
+    WiFi.disconnect(false);
+    delay(100);
+  }
+  busyDetail_[0] = '\0';
+  // Every visible saved network has already been tried above, so open straight
+  // into the scanned network list instead of retrying them again.
+  launchWifiPicker(/*autoConnect=*/false);
+  return false;
+#endif
 }
 
 void InstapaperActivity::onWifiChosen(const bool connected) {
@@ -197,7 +479,7 @@ void InstapaperActivity::onWifiChosen(const bool connected) {
     showQueue();
     return;
   }
-  request(step_, busyMessage_);
+  request(afterWifiStep_, afterWifiMessage_);
 }
 
 void InstapaperActivity::applyReaderOrientation() { ReaderUtils::applyOrientation(renderer, SETTINGS.orientation); }
@@ -304,6 +586,9 @@ void InstapaperActivity::loop() {
     step_ = Step::None;
     bool ok = true;
     switch (what) {
+      case Step::JoinWifi:
+        ok = doJoinWifi();
+        break;
       case Step::PairStart:
         ok = doPairStart();
         break;
@@ -600,7 +885,14 @@ bool InstapaperActivity::doSyncStart() {
   // Per sync, not per poll: a miss left over from a previous attempt would
   // spend this one's tolerance before it had lost anything.
   pollMissedSinceMs_ = 0;
-  library_.load();
+  // Release rendered queue strings and font caches under RenderLock while Busy
+  // is on screen so internal DRAM stays as free as possible for Wi-Fi/TCP
+  // sockets; finishSync() rebuilds them via rowsFitted_ = false.
+  releaseQueueMemory();
+  if (!library_.load()) {
+    showSyncFailure("The card could not be read. Try syncing again.");
+    return false;
+  }
   std::vector<int64_t> archive;
   for (const instapaper::Article& a : library_.articles()) {
     if (a.archivePending) archive.push_back(a.id);
@@ -623,8 +915,27 @@ bool InstapaperActivity::doSyncStart() {
   // been set had its stamps cleared two lines up, and syncStart carries a
   // position only when it has one.
   sentPositions_ = 0;
-  for (const instapaper::Article& a : have) {
+  for (instapaper::Article& a : have) {
     if (a.progressDirty && a.progress > 0.0f && a.progressAt > 0) ++sentPositions_;
+    // syncStart only sends id, hash, progress, progressAt; drop titles/domains
+    // and unload the full library before opening TLS so large queues (100+
+    // articles) do not exhaust internal DRAM.
+    a.title.clear();
+    a.title.shrink_to_fit();
+    a.domain.clear();
+    a.domain.shrink_to_fit();
+    a.sha.clear();
+    a.sha.shrink_to_fit();
+  }
+  toDownload_.clear();
+  toDownload_.shrink_to_fit();
+  library_.unload();
+  {
+    RenderLock lock(*this);
+    if (auto* fcm = renderer.getFontCacheManager()) {
+      fcm->releaseSdFontCaches();
+      fcm->clearCache();
+    }
   }
   // The intent is on its way up; taking it back locally from here would leave
   // the card and the account disagreeing about an article the service has
@@ -639,7 +950,7 @@ bool InstapaperActivity::doSyncStart() {
       bridge_ = instapaper::BridgeState{};
       library_.clearBridgeState();
     }
-    showNotice("NOT SYNCED", message);
+    showSyncFailure(message);
     return false;
   }
   request(Step::SyncPoll, "SYNCING");
@@ -648,22 +959,45 @@ bool InstapaperActivity::doSyncStart() {
 
 bool InstapaperActivity::doSyncPoll() {
   std::string message;
-  const std::string status = sync_.syncStatus(bridge_, jobId_, summary_, message);
+  instapaper::SyncSummary summary;
+  const std::string status = sync_.syncStatus(bridge_, jobId_, summary, message);
   if (status == "done") {
+    // Re-read the index from the card before merging. If the card cannot be
+    // read, bail out BEFORE mergeSummary()/saveIndex() so an empty in-memory
+    // vector can never overwrite the reader's queue, progress, or pending
+    // archives.
+    if (!library_.load()) {
+      showSyncFailure("The card could not be read, so the list was left untouched. Try syncing again.");
+      return false;
+    }
     // The whole merge is one pure function, and it decides what to fetch and
     // what to delete. See InstapaperIndex.h.
-    library_.load();
     const instapaper::MergePlan plan =
-        instapaper::mergeSummary(library_.articles(), instapaper::deliveredArticles(summary_), summary_.deleteIds,
-                                 summary_.archived, library_.presentIds());
+        instapaper::mergeSummary(library_.articles(), instapaper::deliveredArticles(summary), summary.deleteIds,
+                                 summary.archived, library_.presentIds());
     for (const int64_t id : plan.drop) library_.removeArticle(id);
     // The index is saved BEFORE the downloads, on purpose. A download that
     // fails leaves a row whose text is missing, and the next sync's
     // presentIds() puts it straight back on the download list. The opposite
     // order loses the metadata for anything that did arrive.
-    library_.saveIndex();
+    if (!library_.saveIndex()) {
+      showSyncFailure("The list could not be saved to the card. Check that the card has free space.");
+      return false;
+    }
 
-    toDownload_ = plan.download;
+    toDownload_.clear();
+    toDownload_.reserve(plan.download.size());
+    for (const int64_t id : plan.download) {
+      const instapaper::Article* article = library_.find(id);
+      if (article == nullptr) continue;
+      toDownload_.push_back(PendingDownload{id, article->hash, instapaper::deliveredBytes(summary, id)});
+    }
+    lastArchived_ = static_cast<int>(summary.archived.size());
+    lastFailed_ = summary.failed;
+    lastWithheld_ = summary.withheld;
+    lastQueueCount_ = library_.articles().size();
+    library_.unload();
+
     downloadIndex_ = 0;
     downloaded_ = 0;
     downloadFailures_ = 0;
@@ -703,34 +1037,35 @@ bool InstapaperActivity::doSyncPoll() {
     message = status.empty() ? "The reader lost contact with the service. Try syncing again."
                              : "The service stopped answering. Try again.";
   }
-  showNotice("NOT SYNCED", message);
+  showSyncFailure(message);
   return false;
 }
 
 bool InstapaperActivity::doDownload() {
   if (downloadIndex_ >= toDownload_.size()) {
+    toDownload_.clear();
+    toDownload_.shrink_to_fit();
     finishSync();
     return true;
   }
-  const int64_t id = toDownload_[downloadIndex_++];
-  const instapaper::Article* article = library_.find(id);
-  if (article != nullptr) {
-    std::string message;
-    const uint32_t bytes = instapaper::deliveredBytes(summary_, id);
-    const std::string part = library_.partPathFor(id);
-    if (sync_.downloadToPart(bridge_, *article, bytes, part, &cancelDownload_, message)) {
-      // Renamed only once the whole file is on the card, so a failed or
-      // interrupted download can never be read as an article.
-      if (library_.commitPart(id)) {
-        ++downloaded_;
-      } else {
-        ++downloadFailures_;
-      }
+  const PendingDownload item = toDownload_[downloadIndex_++];
+  instapaper::Article stub;
+  stub.id = item.id;
+  stub.hash = item.hash;
+  std::string message;
+  const std::string part = library_.partPathFor(item.id);
+  if (sync_.downloadToPart(bridge_, stub, item.bytes, part, &cancelDownload_, message)) {
+    // Renamed only once the whole file is on the card, so a failed or
+    // interrupted download can never be read as an article.
+    if (library_.commitPart(item.id)) {
+      ++downloaded_;
     } else {
-      library_.discardPart(id);
       ++downloadFailures_;
-      LOG_ERR("INSTA", "article %lld did not arrive: %s", static_cast<long long>(id), message.c_str());
     }
+  } else {
+    library_.discardPart(item.id);
+    ++downloadFailures_;
+    LOG_ERR("INSTA", "article %lld did not arrive: %s", static_cast<long long>(item.id), message.c_str());
   }
   std::snprintf(busyDetail_, sizeof(busyDetail_), "%d of %d", static_cast<int>(downloadIndex_),
                 static_cast<int>(toDownload_.size()));
@@ -738,55 +1073,96 @@ bool InstapaperActivity::doDownload() {
   return true;
 }
 
+std::string InstapaperActivity::formatSyncSummary(const bool includeWithheld) const {
+  // The verdict names what a reader would otherwise discover later and blame
+  // on the device: an article that could not be prepared, one that did not
+  // arrive, and the ones still to come. Saying SYNCED and leaving a gap is
+  // the failure this paragraph exists to avoid.
+  //
+  // The upward half comes first, because it is the half a reader did on purpose
+  // and the half that used to be invisible: archives are reported from what the
+  // service CONFIRMED, and reading positions from what syncStart actually put
+  // on the wire. Failure counts come from the last completed cycle alone: the
+  // bridge re-sends remembered preparation failures every cycle, and any
+  // article whose download failed is re-queued on the next cycle.
+  std::string body;
+  if (totalArchived_ > 0 || totalSentPositions_ > 0) {
+    body += "Sent up:";
+    if (totalArchived_ > 0) {
+      body += ' ';
+      body += std::to_string(totalArchived_);
+      body += " archived";
+      body += totalSentPositions_ > 0 ? ',' : '.';
+    }
+    if (totalSentPositions_ > 0) {
+      body += ' ';
+      body += std::to_string(totalSentPositions_);
+      body += " reading position";
+      if (totalSentPositions_ != 1) body += 's';
+      body += '.';
+    }
+    body += ' ';
+  }
+  body += std::to_string(totalDownloaded_);
+  body += " new or updated.";
+  if (includeWithheld && lastWithheld_ > 0 && lastQueueCount_ < instapaper::kMaxArticles) {
+    body += ' ';
+    body += std::to_string(lastWithheld_);
+    body += " more next sync.";
+  }
+  if (lastFailed_ > 0) {
+    body += ' ';
+    body += std::to_string(lastFailed_);
+    body += " Instapaper could not prepare.";
+  }
+  if (downloadFailures_ > 0) {
+    body += ' ';
+    body += std::to_string(downloadFailures_);
+    body += " did not arrive; sync again.";
+  }
+  return body;
+}
+
+void InstapaperActivity::showSyncFailure(const std::string& message) {
+  if (syncCycle_ == 0 || sync_.unpaired) {
+    showNotice("NOT SYNCED", message);
+    return;
+  }
+  // An earlier cycle in this sync already confirmed archives / downloaded
+  // articles; report what succeeded alongside why the follow-up cycle stopped.
+  std::string body = formatSyncSummary(/*includeWithheld=*/false);
+  if (!message.empty()) {
+    body += ' ';
+    body += message;
+  }
+  showNotice("SYNCED, MOSTLY", std::move(body));
+}
+
 void InstapaperActivity::finishSync() {
+  ++syncCycle_;
+  totalDownloaded_ += downloaded_;
+  totalArchived_ += lastArchived_;
+  totalSentPositions_ += sentPositions_;
+
   bridge_.lastSyncAt = static_cast<int64_t>(std::time(nullptr));
   library_.saveBridgeState(bridge_);
   rowsFitted_ = false;
   topIndex_ = 0;
 
-  // The verdict names what a reader would otherwise discover later and blame
-  // on the device: an article that could not be prepared, one that did not
-  // arrive, and the ones still to come. Saying SYNCED and leaving a gap is
-  // the failure this paragraph exists to avoid.
-  char body[224];
-  int used = 0;
-  // The upward half, first, because it is the half a reader did on purpose and
-  // the half that used to be invisible: a sync that pushed an archive and one
-  // that did nothing both said "0 new or updated", to the byte.
-  //
-  // Archives are reported from what the service CONFIRMED. An intent it
-  // refused stays pending and is re-sent, so counting what was OFFERED here
-  // would be a sentence about something that did not happen.
-  const int archived = static_cast<int>(summary_.archived.size());
-  if (archived > 0 || sentPositions_ > 0) {
-    used = std::snprintf(body, sizeof(body), "Sent up:");
-    if (archived > 0 && used > 0 && used < static_cast<int>(sizeof(body))) {
-      used +=
-          std::snprintf(body + used, sizeof(body) - used, " %d archived%s", archived, sentPositions_ > 0 ? "," : ".");
-    }
-    if (sentPositions_ > 0 && used > 0 && used < static_cast<int>(sizeof(body))) {
-      used += std::snprintf(body + used, sizeof(body) - used, " %d reading position%s.", sentPositions_,
-                            sentPositions_ == 1 ? "" : "s");
-    }
+  // Automatically drain withheld batches (up to 4 cycles, safely under the
+  // bridge's 6 syncs / 5 min rate limit) while the device is still below its
+  // kMaxArticles cap so extra cycles do not fetch articles that mergeSummary
+  // immediately trims.
+  constexpr int kMaxAutoCycles = 4;
+  if (lastWithheld_ > 0 && lastQueueCount_ < instapaper::kMaxArticles && syncCycle_ < kMaxAutoCycles &&
+      WiFi.status() == WL_CONNECTED) {
+    busyDetail_[0] = '\0';
+    request(Step::SyncStart, "SYNCING MORE");
+    return;
   }
-  // Appended, never restarted. Writing the down count from body[0] on a full
-  // buffer would silently drop the half above it.
-  if (used == 0) {
-    used = std::snprintf(body, sizeof(body), "%d new or updated.", downloaded_);
-  } else if (used < static_cast<int>(sizeof(body))) {
-    used += std::snprintf(body + used, sizeof(body) - used, " %d new or updated.", downloaded_);
-  }
-  if (summary_.withheld > 0 && used > 0 && used < static_cast<int>(sizeof(body))) {
-    used += std::snprintf(body + used, sizeof(body) - used, " %d more next sync.", summary_.withheld);
-  }
-  if (summary_.failed > 0 && used > 0 && used < static_cast<int>(sizeof(body))) {
-    used += std::snprintf(body + used, sizeof(body) - used, " %d Instapaper could not prepare.", summary_.failed);
-  }
-  if (downloadFailures_ > 0 && used > 0 && used < static_cast<int>(sizeof(body))) {
-    std::snprintf(body + used, sizeof(body) - used, " %d did not arrive; sync again.", downloadFailures_);
-  }
-  const bool clean = summary_.failed == 0 && downloadFailures_ == 0;
-  showNotice(clean ? "SYNCED" : "SYNCED, MOSTLY", body);
+
+  const bool clean = lastFailed_ == 0 && downloadFailures_ == 0;
+  showNotice(clean ? "SYNCED" : "SYNCED, MOSTLY", formatSyncSummary(/*includeWithheld=*/true));
 }
 
 // --- Reading -------------------------------------------------------------

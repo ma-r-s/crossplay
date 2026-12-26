@@ -39,8 +39,14 @@ struct BridgeState {
 class Library {
  public:
   // Reads the index once. Cheap and idempotent, so callers do not have to
-  // remember whether they are the first.
-  void load();
+  // remember whether they are the first. Returns false when storage is not
+  // ready or an existing index could not be read, leaving `loaded_` false so
+  // saveIndex() refuses to overwrite the card with an empty list. An index that
+  // reads but does not parse is an empty list.
+  bool load();
+  // Drops the in-memory article vector so internal DRAM is free during TLS
+  // sync calls; the next load() reads index.tsv back from the card.
+  void unload();
 
   std::vector<Article>& articles() { return articles_; }
   const std::vector<Article>& articles() const { return articles_; }
@@ -91,6 +97,7 @@ class Library {
 
   std::vector<Article> articles_;
   bool loaded_ = false;
+  bool hadIndex_ = false;
 };
 
 }  // namespace instapaper
