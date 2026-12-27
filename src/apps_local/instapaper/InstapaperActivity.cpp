@@ -887,22 +887,32 @@ void InstapaperActivity::loop() {
     }
   }
 
-  // The two side keys PAGE the queue. They are the device's only physical
-  // buttons; a row cursor would need Confirm, which is an unassigned pin on
-  // the X4 Pro and never fires. See docs/buttons.md.
-  const bool next = mappedInput.wasReleased(MappedInputManager::Button::Down);
-  const bool prev = mappedInput.wasReleased(MappedInputManager::Button::Up);
-  if (phase_ == Phase::Queue && !rows_.empty() && (next || prev)) {
-    const int count = static_cast<int>(rows_.size());
-    const int perPage = visibleRows_;
-    if (perPage > 0) {
-      const int pages = (count + perPage - 1) / perPage;
-      const int page = topIndex_ / perPage;
-      // Wraps: a page key that stops working at the last page reads as broken.
-      topIndex_ = ((page + (next ? 1 : pages - 1)) % pages) * perPage;
-      requestUpdate();
+  // The two side keys and vertical swipes PAGE the queue (Up = next, Down =
+  // prev, matching Hacker News, RSS, and the Shelf; horizontal swipes are left
+  // alone so the left-edge Back gesture stays consistent). The side keys are
+  // the device's only physical buttons; a row cursor would need Confirm, which
+  // is an unassigned pin on the X4 Pro and never fires. See docs/buttons.md.
+  if (phase_ == Phase::Queue && !rows_.empty()) {
+    const MappedInputManager::SwipeDir swipe = mappedInput.wasSwipe();
+    const bool swipeNext = swipe == MappedInputManager::SwipeDir::Up;
+    const bool swipePrev = swipe == MappedInputManager::SwipeDir::Down;
+    const bool next = mappedInput.wasReleased(MappedInputManager::Button::Down) || swipeNext;
+    const bool prev = mappedInput.wasReleased(MappedInputManager::Button::Up) || swipePrev;
+    if (next || prev) {
+      const int count = static_cast<int>(rows_.size());
+      const int perPage = visibleRows_;
+      if (perPage > 0) {
+        const int pages = (count + perPage - 1) / perPage;
+        if (pages > 1) {
+          const int page = topIndex_ / perPage;
+          // Wraps: a page key or swipe that stops working at the last page
+          // reads as broken.
+          topIndex_ = ((page + (next ? 1 : pages - 1)) % pages) * perPage;
+          requestUpdate();
+        }
+      }
+      return;
     }
-    return;
   }
 
   int tapX = 0;
