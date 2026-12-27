@@ -24,12 +24,17 @@
 //    nothing to keep in step.
 // ---------------------------------------------------------------------------
 
+#include <I18n.h>
+
+#include <atomic>
 #include <cstdint>
 #include <memory>
 #include <string>
 #include <vector>
 
 #include "../../activities/Activity.h"
+#include "../../activities/reader/ClipSelectionActivity.h"
+#include "../../activities/reader/ReaderSession.h"
 #include "../ui/ToyboxFormat.h"
 #include "../ui/ToyboxScreen.h"
 #include "../ui/ToyboxWrappedText.h"
@@ -49,7 +54,16 @@ class InstapaperActivity final : public Activity {
   void onEnter() override;
   void loop() override;
   void onExit() override;
+  void prepareForSleep() override;
   void render(RenderLock&&) override;
+  bool isReaderActivity() const override { return phase_ == Phase::Reading; }
+  bool acceptsRemoteInput() const override {
+    return phase_ == Phase::Reading && !needsInitialPlacement_.load(std::memory_order_acquire);
+  }
+  bool handlesDirectRemoteInput() const override { return phase_ == Phase::Reading; }
+  bool handleRemoteTurn(bool forward, bool chapter) override;
+  bool handleRemoteShortcut(bool readerMenu) override;
+  bool handleForcedRefresh() override;
 
  private:
   // What is on the screen right now.
@@ -95,6 +109,11 @@ class InstapaperActivity final : public Activity {
   void closeArticle();
   void saveProgress(bool writeToCard);
   void flushProgressToCard();
+  void flushReadingSession();
+  void showStatusMessage(StrId message);
+  void cycleReaderOrientation(bool clockwise);
+  std::unique_ptr<Page> buildSelectionPage(uint32_t firstLine) const;
+  void startSelection(int initialX, int initialY, ClipSelectionActivity::Mode mode = ClipSelectionActivity::Mode::Clip);
   void ensureLineCache(int fontId, int16_t width);
   void drawCachedPage(freeink::ui::DrawTarget& target, const freeink::ui::Rect& rect,
                       const freeink::ui::TextStyle& style, int16_t lineHeight, uint32_t firstLine) const;
@@ -172,10 +191,19 @@ class InstapaperActivity final : public Activity {
   int64_t openId_ = 0;
   std::string document_;
   std::string readerTitle_;
+  std::string readerDomain_;
   std::string readerMeta_;
+  ReaderSession readerSession_;
   uint32_t topLine_ = 0;
   uint32_t lineCount_ = 0;
   uint16_t visibleLines_ = 0;
+  freeink::ui::Rect readerBodyRect_{};
+  int16_t readerLineHeight_ = 0;
+  int16_t readerTextTopOffset_ = 0;
+  int readerFontId_ = 0;
+  bool showStatusMessage_ = false;
+  StrId statusMessage_ = StrId::STR_CLIPPING_SAVED;
+  unsigned long statusMessageAtMs_ = 0;
   struct LineSpan {
     uint32_t start = 0;
     uint16_t len = 0;
@@ -185,7 +213,7 @@ class InstapaperActivity final : public Activity {
   int cachedFontId_ = 0;
   int16_t cachedBodyWidth_ = 0;
 
-  bool needsInitialPlacement_ = false;
+  std::atomic<bool> needsInitialPlacement_{false};
   // Set by turnPage(), cleared per opening: see instapaper::positionWorthSaving().
   bool pageTurned_ = false;
   bool readerOverlayOpen_ = false;

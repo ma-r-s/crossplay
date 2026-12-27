@@ -235,14 +235,21 @@ struct RenderLock { static bool peek() { return false; } };
 struct ReaderActivity {
   std::atomic<bool> pageRendered{true};
   bool menu = false;
-  int pages = 0, chapters = 0;
+  bool directRemote = false;
+  int pages = 0, chapters = 0, directTurns = 0;
   bool inputOverPage() const { return menu; }
+  bool handlesDirectRemoteInput() const { return directRemote; }
+  bool handleRemoteTurn(bool forward, bool chapter) {
+    directTurns += (forward ? 1 : -1) * (chapter ? 5 : 1);
+    return true;
+  }
   bool pageTurn(bool forward) { pages += forward ? 1 : -1; return true; }
   bool skipPages(int step) { chapters += step; return true; }
 };
 struct ActivityManager {
   MappedInputManager& mappedInput;
   std::unique_ptr<ReaderActivity> currentActivity = std::make_unique<ReaderActivity>();
+  std::atomic<bool> requestedUpdate{false};
   bool context = true, foregroundReader = true;
   bool isRemoteReaderContext() const { return context; }
   bool isForegroundReader() const { return foregroundReader; }
@@ -271,6 +278,13 @@ void checkRouting(MappedInputManager& input) {
     assert(!manager.remoteTurn(true, true));
     assert(manager.currentActivity->chapters == 0 && !input.hasRemoteClick());
   }
+  manager.currentActivity->directRemote = true;
+  assert(manager.remoteTurn(true, false));
+  assert(manager.currentActivity->directTurns == 1);
+  manager.requestedUpdate.store(true);
+  assert(!manager.remoteTurn(true, false));
+  manager.requestedUpdate.store(false);
+  manager.currentActivity->directRemote = false;
   manager.context = false;
   assert(!manager.remoteTurn(true, false));
 }

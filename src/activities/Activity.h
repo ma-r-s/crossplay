@@ -53,6 +53,11 @@ class Activity {
   virtual bool requiresExclusiveStorageLoop() const { return false; }
   virtual bool isReaderActivity() const { return false; }
   virtual bool acceptsRemoteInput() const { return false; }
+  // Direct remote page-turn / shortcut dispatch for non-ReaderActivity readers
+  // (e.g. Instapaper) so ActivityManager never downcasts them to ReaderActivity.
+  virtual bool handlesDirectRemoteInput() const { return false; }
+  virtual bool handleRemoteTurn(bool /*forward*/, bool /*chapter*/) { return false; }
+  virtual bool handleRemoteShortcut(bool /*readerMenu*/) { return false; }
   // Returns true when the activity schedules its own forced refresh.
   virtual bool handleForcedRefresh() { return false; }
   virtual bool isHomeActivity() const { return false; }

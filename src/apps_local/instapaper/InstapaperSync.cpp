@@ -61,6 +61,23 @@ bool refusedForToken(const int status, Sync& sync, std::string& message) {
   return true;
 }
 
+void logHttpError(const char* op, const int status, const std::string& response) {
+  char snippet[121];
+  size_t n = 0;
+  for (const char c : response) {
+    if (n >= sizeof(snippet) - 1) break;
+    const unsigned char uc = static_cast<unsigned char>(c);
+    if (uc == '\r' || uc == '\n' || uc == '\t') {
+      if (n > 0 && snippet[n - 1] != ' ') snippet[n++] = ' ';
+    } else if (uc >= 0x20 && uc < 0x7F) {
+      snippet[n++] = c;
+    }
+  }
+  snippet[n] = '\0';
+  LOG_ERR("INSTASYNC", "%s HTTP %d (body %u B): %s", op, status, static_cast<unsigned>(response.size()),
+          n > 0 ? snippet : "<empty>");
+}
+
 }  // namespace
 
 std::string Sync::pairUrl(const std::string& code) { return std::string("https://") + kBridgeHost + "/pair#" + code; }
@@ -70,11 +87,13 @@ bool Sync::pairStart(PairStart& out, std::string& message) {
   const int status = request("POST", "/api/pair/start", "", "", response, message);
   if (status == 0) return false;
   if (status != 200) {
+    logHttpError("POST /api/pair/start", status, response);
     if (!bridge::takeServerError(response, message)) message = "The service refused. Try again in a few minutes.";
     return false;
   }
   JsonDocument doc;
   if (deserializeJson(doc, response) != DeserializationError::Ok || !doc["code"].is<const char*>()) {
+    logHttpError("POST /api/pair/start (bad JSON)", status, response);
     message = "The service answered something unexpected.";
     return false;
   }
@@ -91,11 +110,18 @@ int Sync::pairPoll(const std::string& pollToken, std::string& username, std::str
   const int status = request("GET", "/api/pair/poll?pollToken=" + pollToken, "", "", response, message);
   if (status == 0) return -1;
   if (status == 410) {
+    logHttpError("GET /api/pair/poll", status, response);
     if (!bridge::takeServerError(response, message)) message = "That code expired. Start again for a fresh one.";
+    return -1;
+  }
+  if (status != 200) {
+    logHttpError("GET /api/pair/poll", status, response);
+    if (!bridge::takeServerError(response, message)) message = "The service answered something unexpected.";
     return -1;
   }
   JsonDocument doc;
   if (deserializeJson(doc, response) != DeserializationError::Ok) {
+    logHttpError("GET /api/pair/poll (bad JSON)", status, response);
     message = "The service answered something unexpected.";
     return -1;
   }
@@ -167,13 +193,18 @@ bool Sync::syncStart(const BridgeState& state, const std::vector<Article>& have,
   body.clear();
   body.shrink_to_fit();
   if (status == 0) return false;
-  if (refusedForToken(status, *this, message)) return false;
+  if (refusedForToken(status, *this, message)) {
+    logHttpError("POST /api/sync", status, response);
+    return false;
+  }
   if (status != 200) {
+    logHttpError("POST /api/sync", status, response);
     if (!bridge::takeServerError(response, message)) message = "The service could not start a sync.";
     return false;
   }
   JsonDocument answer(jsonAllocator());
   if (deserializeJson(answer, response) != DeserializationError::Ok || !answer["job"].is<const char*>()) {
+    logHttpError("POST /api/sync (bad JSON)", status, response);
     message = "The service answered something unexpected.";
     return false;
   }
@@ -188,13 +219,18 @@ std::string Sync::syncStatus(const BridgeState& state, const std::string& jobId,
   std::string response;
   const int status = request("GET", "/api/sync/status?job=" + jobId, state.token, "", response, message);
   if (status == 0) return "";
-  if (refusedForToken(status, *this, message)) return "error";
+  if (refusedForToken(status, *this, message)) {
+    logHttpError("GET /api/sync/status", status, response);
+    return "error";
+  }
   if (status != 200) {
+    logHttpError("GET /api/sync/status", status, response);
     if (!bridge::takeServerError(response, message)) message = "The service stopped answering about this sync.";
     return "error";
   }
   JsonDocument doc(jsonAllocator());
   if (deserializeJson(doc, response) != DeserializationError::Ok || !doc["status"].is<const char*>()) {
+    logHttpError("GET /api/sync/status (bad JSON)", status, response);
     message = "The service answered something unexpected.";
     return "error";
   }
