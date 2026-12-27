@@ -32,7 +32,7 @@ constexpr int16_t kScreenW = toybox::kPanelLong;
 constexpr int16_t kScreenH = toybox::kPanelShort;
 
 constexpr int16_t kHandH = cardart::kCardH;
-constexpr int16_t kHandBottomMargin = 12;
+constexpr int16_t kHandBottomMargin = toybox::kMargin - 4;
 constexpr int16_t kHandTop = kScreenH - kHandBottomMargin - kHandH;  // 346
 constexpr int16_t kStatusH = 34;
 // A CHOSEN CARD DOES NOT MOVE. It used to lift out of the fan, and that lift
@@ -55,7 +55,7 @@ constexpr int16_t kStatusTop = kHandTop - kStatusH - 4;
 constexpr int16_t kTableTop = static_cast<int16_t>(toybox::chromeBelow(kHeaderBand) + toybox::kGutter);
 constexpr int16_t kTableBottom = kStatusTop - 4;
 
-constexpr int16_t kPageMargin = 16;
+constexpr int16_t kPageMargin = toybox::kMargin;
 
 // An outline on the black band: present, legible, clearly not available.
 fui::StyleSet outlinedOnBlackStyles() {
@@ -397,15 +397,15 @@ void buildBoard(toybox::Screen& screen, const BoardModel& model, Layout& layout)
   // menu row, and GUI.drawButtonHints draws nothing visible in landscape, so
   // the only exit was a hardware button nothing on screen mentions. A cold
   // player could open Hearts and not be able to leave it.
-  const int16_t buttonY = 8;
-  const int16_t buttonH = static_cast<int16_t>(toybox::headerBandRect(screen).height - buttonY * 2);
+  const int16_t buttonY = static_cast<int16_t>((toybox::headerBandRect(screen).height - kBandButtonH) / 2);
+  const int16_t buttonH = kBandButtonH;
   fui::ButtonProps menu;
   menu.label = "MENU";
   menu.action = ActionButton;
   menu.value = ButtonMenu;
   menu.styles = knockedOutStyles();
   menu.borderEdges = fui::EdgesNone;
-  screen.button(menu, fui::makeRect(kScreenW - 122, buttonY, 106, buttonH));
+  screen.button(menu, fui::makeRect(kScreenW - kPageMargin - 106, buttonY, 106, buttonH));
 
   if (model.showConfirm) {
     fui::ButtonProps confirm;
@@ -421,7 +421,7 @@ void buildBoard(toybox::Screen& screen, const BoardModel& model, Layout& layout)
     // nothing to undo.
     confirm.styles = model.confirmEnabled ? knockedOutStyles() : outlinedOnBlackStyles();
     confirm.borderEdges = fui::EdgesNone;
-    screen.button(confirm, fui::makeRect(kScreenW - 272, buttonY, 134, buttonH));
+    screen.button(confirm, fui::makeRect(kScreenW - kPageMargin - 256, buttonY, 134, buttonH));
   }
 
   // RAIL: the seats are a column down the left, in table order from the top, so
@@ -656,9 +656,9 @@ void buildMenu(toybox::Screen& screen, const MenuModel& model) {
   how.value = ButtonHowTo;
   how.styles = knockedOutStyles();
   how.borderEdges = fui::EdgesNone;
-  const int16_t howY = 8;
-  const int16_t howH = static_cast<int16_t>(toybox::headerBandRect(screen).height - howY * 2);
-  screen.button(how, fui::makeRect(kScreenW - 152, howY, 136, howH));
+  const int16_t howY = static_cast<int16_t>((toybox::headerBandRect(screen).height - kBandButtonH) / 2);
+  const int16_t howH = kBandButtonH;
+  screen.button(how, fui::makeRect(kScreenW - kPageMargin - 136, howY, 136, howH));
 
   fui::ButtonProps play;
   play.label = model.hasSave ? "RESUME" : "PLAY";
@@ -894,9 +894,9 @@ void buildScore(toybox::Screen& screen, const ScoreModel& model) {
   menu.value = ButtonMenu;
   menu.styles = knockedOutStyles();
   menu.borderEdges = fui::EdgesNone;
-  const int16_t menuY = 8;
-  const int16_t menuH = static_cast<int16_t>(toybox::headerBandRect(screen).height - menuY * 2);
-  screen.button(menu, fui::makeRect(kScreenW - 122, menuY, 106, menuH));
+  const int16_t menuY = static_cast<int16_t>((toybox::headerBandRect(screen).height - kBandButtonH) / 2);
+  const int16_t menuH = kBandButtonH;
+  screen.button(menu, fui::makeRect(kScreenW - kPageMargin - 106, menuY, 106, menuH));
 
   // The rule, on the one screen where it decides how you feel about the numbers
   // above it. Hearts is the wrong way round from most games and a player two

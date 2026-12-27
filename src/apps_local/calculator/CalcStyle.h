@@ -19,6 +19,7 @@
 
 #include <cstdint>
 
+#include "../ui/ToyboxMetrics.h"
 #include "CalcCutMetrics.h"
 #include "CalcLayout.h"
 
@@ -27,7 +28,7 @@ namespace calc {
 // Chrome. The fork's black header band, which is what every other app on this
 // shelf wears.
 constexpr int16_t kChromeHeight = 76;
-constexpr int16_t kMargin = 16;
+constexpr int16_t kMargin = toybox::kMargin;
 constexpr int16_t kKeyGapPx = 12;
 
 // Key borders. The weights have to differ enough to READ as different: at equal

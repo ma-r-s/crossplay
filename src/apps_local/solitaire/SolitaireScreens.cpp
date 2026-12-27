@@ -21,9 +21,11 @@ namespace {
 // itself is solitaireui::kHeaderBand, in the header, because the Activity has
 // to set the theme token to the same number these builders lay out against.
 constexpr int kHeader = kHeaderBand;
-constexpr int kSideMargin = 16;
-constexpr int kPitch = 112;
+constexpr int kSideMargin = toybox::kMargin;
 constexpr int kCardW = 92;
+// Up to 112. A narrower panel closes the gaps so the seventh column stays on it.
+constexpr int kPitchRoom = (toybox::kPanelLong - 2 * kSideMargin - kCardW) / 6;
+constexpr int kPitch = kPitchRoom < 112 ? kPitchRoom : 112;
 constexpr int kCardH = 122;
 // One radius and one stroke for every drawn object in this app. It used to be
 // four radii (0, 0, 4, 8) and a 1px card border competing with 4px pip strokes,
@@ -35,7 +37,7 @@ constexpr int kEdge = 2;
 // nine pixels under a line the arithmetic could not see.
 constexpr int kTopRowY = toybox::chromeBelow(kHeader) + toybox::kGutter;
 constexpr int kTableauY = kTopRowY + kCardH + 24;
-constexpr int kBottomMargin = 16;
+constexpr int kBottomMargin = toybox::kMargin;
 
 constexpr int kStockColumn = 0;
 constexpr int kWasteColumn = 1;
@@ -200,8 +202,8 @@ void buildBoard(toybox::Screen& screen, const BoardModel& model, Layout& layout)
   // than named: an app that spells the chrome's height itself is the shape
   // host-tests/chromeguard exists to stop, and a height is not exempt from it
   // just because it happens to be correct today.
-  const int buttonY = 8;
-  const int buttonH = toybox::headerBandRect(screen).height - buttonY * 2;
+  const int buttonY = (toybox::headerBandRect(screen).height - kBandButtonH) / 2;
+  const int buttonH = kBandButtonH;
   fui::ButtonProps undo;
   undo.label = "UNDO";
   undo.action = ActionButton;
@@ -209,7 +211,7 @@ void buildBoard(toybox::Screen& screen, const BoardModel& model, Layout& layout)
   undo.enabled = game.canUndo();
   undo.styles = game.canUndo() ? knockedOutStyles() : outlinedOnBlackStyles();
   undo.borderEdges = fui::EdgesNone;
-  screen.button(undo, fui::makeRect(band.width - 228, buttonY, 100, buttonH));
+  screen.button(undo, fui::makeRect(band.width - kSideMargin - 212, buttonY, 100, buttonH));
 
   fui::ButtonProps fresh;
   fresh.label = "NEW";
@@ -217,7 +219,7 @@ void buildBoard(toybox::Screen& screen, const BoardModel& model, Layout& layout)
   fresh.value = ButtonNew;
   fresh.styles = knockedOutStyles();
   fresh.borderEdges = fui::EdgesNone;
-  screen.button(fresh, fui::makeRect(band.width - 116, buttonY, 100, buttonH));
+  screen.button(fresh, fui::makeRect(band.width - kSideMargin - 100, buttonY, 100, buttonH));
 
   // Stock. Empty means the next tap recycles the waste, so it wears a ring
   // rather than a plain slot: an empty box says "nothing here", a ring says

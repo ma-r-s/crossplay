@@ -1631,12 +1631,17 @@ void buildOffer(toybox::Screen& screen, const OfferModel& model) {
   // Truchet because its curves read at a glance; a fine check at this size just
   // looks like grey. Drawn by gen_geoA.py's rules rather than shipped as an
   // asset, which is the whole reason this screen costs no flash.
-  const fui::Rect band = fui::makeRect(left, body.y, width, 260);
+  //
+  // A shorter panel takes the height out of the cover, not out of the words.
+  constexpr int16_t kProseH = 134;
+  const int16_t room = static_cast<int16_t>(buttonY - body.y - 80 - kProseH - toybox::kGutter);
+  const int16_t coverH = room < 260 ? room : 260;
+  const fui::Rect band = fui::makeRect(left, body.y, width, coverH);
   paintTruchet(screen.target(), band, 72);
   screen.target().stroke(band, fui::Paint::solid(fui::Color::Black), 2);
 
   fui::TextStyle head = onPaper(screen.theme().titleText, fui::TextAlign::Left);
-  screen.target().text(fui::makeRect(left, static_cast<int16_t>(body.y + 276), width, 56), headline, head);
+  screen.target().text(fui::makeRect(left, static_cast<int16_t>(body.y + coverH + 16), width, 56), headline, head);
 
   // What is actually IN the pack. The cover shows one motif, and without this
   // line it undersells twenty-one: a band of curves says nothing about the
@@ -1647,7 +1652,8 @@ void buildOffer(toybox::Screen& screen, const OfferModel& model) {
                 wallpapers::displayName("durer-horsemen").full.c_str(),
                 wallpapers::displayName("celestial").full.c_str(), wallpapers::displayName("bauhaus").full.c_str(),
                 remaining - 3, size);
-  drawProse(screen, fui::makeRect(left, static_cast<int16_t>(body.y + 340), width, 134), blurb, fui::TextAlign::Left);
+  drawProse(screen, fui::makeRect(left, static_cast<int16_t>(body.y + coverH + 80), width, kProseH), blurb,
+            fui::TextAlign::Left);
 
   drawButton(screen, fui::makeRect(left, buttonY, width, kButtonH), "GET THEM", ActionGetSet);
 

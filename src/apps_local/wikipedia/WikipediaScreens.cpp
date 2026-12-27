@@ -17,7 +17,7 @@
 namespace wikiui {
 namespace {
 
-constexpr int16_t kMargin = 16;
+constexpr int16_t kMargin = toybox::kMargin;
 // A row is a thumb's height at least; a title that wraps makes its row taller.
 constexpr int16_t kRowMin = 48;
 constexpr int16_t kRowPad = 6;

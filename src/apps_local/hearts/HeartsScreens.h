@@ -20,7 +20,15 @@ namespace fui = freeink::ui;
 // The band height, matching Solitaire's. In portrait the standard 76px header
 // costs a tenth of the screen; in landscape it would cost a sixth of the
 // dimension the table needs.
+#if FREEINK_DEVICE_EEGO_A4
+// This panel has the height for the standard band, and its rounded corners would
+// clip the title and buttons of a slimmer one.
+inline constexpr int16_t kHeaderBand = toybox::kHeaderHeight;
+#else
 inline constexpr int16_t kHeaderBand = 56;
+#endif
+// The buttons in the band keep this height and sit centred in it.
+inline constexpr int16_t kBandButtonH = 40;
 
 enum : fui::ActionId {
   ActionHandCard = 1,  // value is an index into the hand

@@ -13,7 +13,7 @@ namespace {
 
 using underhand::kResources;
 
-constexpr int16_t kMargin = 16;
+constexpr int16_t kMargin = toybox::kMargin;
 constexpr int16_t kPad = 10;
 constexpr int16_t kGap = 8;
 constexpr int16_t kBarHeight = 56;

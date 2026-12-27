@@ -25,7 +25,15 @@ namespace fui = freeink::ui;
 // token that the builders lay out against, and it used to do that by typing 56
 // again in another file. Two literals that must agree and cannot be checked
 // against each other is the shape half this app's chrome bugs came in.
+#if FREEINK_DEVICE_EEGO_A4
+// This panel has the height for the standard band, and its rounded corners would
+// clip the title and buttons of a slimmer one.
+inline constexpr int16_t kHeaderBand = toybox::kHeaderHeight;
+#else
 inline constexpr int16_t kHeaderBand = 56;
+#endif
+// The buttons in the band keep this height and sit centred in it.
+inline constexpr int16_t kBandButtonH = 40;
 
 // How much of a covered open card shows: enough for the rank and pip CardArt
 // draws in its top corners. The top open card of a column never gets less.

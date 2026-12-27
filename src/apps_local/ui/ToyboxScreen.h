@@ -334,6 +334,12 @@ inline void headerBand(Screen& screen, const freeink::ui::HeaderProps& props) {
   const fui::Rect ink = fui::makeRect(band.x, inkTop, band.width, static_cast<int16_t>(band.bottom() - inkTop));
 
   fui::HeaderProps fitted = bandFitted(screen, props);
+#if FREEINK_DEVICE_EEGO_A4
+  // This case rounds the panel's top corners. A button filling the band runs into
+  // them, so here it keeps 40px and sits centred.
+  constexpr int16_t kCornerSafeButton = 40;
+  fitted.trailingSize = fitted.leadingSize = kCornerSafeButton;
+#endif
   const fui::TextStyle asked = fitted.titleText;
   std::string title =
       fittedTitle(screen.target(), fitted.title, headerTitleWidth(screen, ink, fitted), fitted.titleText);
@@ -379,6 +385,10 @@ inline void headerBand(Screen& screen, const freeink::ui::HeaderProps& props) {
     }
   }
 
+#if FREEINK_DEVICE_EEGO_A4
+  // The component hangs its buttons 4px below the rect it is handed.
+  fitted.actionOffsetY = static_cast<int16_t>(band.y + (band.height - kCornerSafeButton) / 2 - titleRect.y - 4);
+#endif
   screen.header(fitted, titleRect);
 }
 

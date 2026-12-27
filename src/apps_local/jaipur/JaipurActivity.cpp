@@ -669,18 +669,25 @@ void JaipurActivity::drawPile(const Rect& box, const int good) const {
 }
 
 void JaipurActivity::drawBonusStack(const Rect& box, const int stack) const {
-  const int left = jaipur::kBonusDepth[stack] - game.bonusDepth[stack];
   renderer.fillRoundedRect(box.x, box.y, box.width, box.height, 6, White);
   renderer.drawRect(box.x, box.y, box.width, box.height, toybox::kHairline, true);
 
   // "%d+ x%d"
   constexpr int kLabelChars = toybox::kIntChars + toybox::kIntChars + toybox::literalChars("+ x") + 1;
   char label[kLabelChars];
-  std::snprintf(label, sizeof(label), "%d+ x%d", stack + 3, left);
-  Rect inner = box;
-  inner.x += 4;
-  inner.width -= 8;
-  drawCentered(renderer, inner, box.y, box.height, label, true);
+  // One cut for the three stacks, chosen by the widest, so they read as a set.
+  int font = toybox::kUiFontId;
+  int widest = 0;
+  for (int b = 0; b < kBonusStacks; ++b) {
+    std::snprintf(label, sizeof(label), "%d+ x%d", b + 3, jaipur::kBonusDepth[b] - game.bonusDepth[b]);
+    const int w = renderer.getTextWidth(toybox::kUiFontId, label);
+    if (w <= widest) continue;
+    widest = w;
+    font = fittedFont(renderer, label, box.width - 8);
+  }
+  std::snprintf(label, sizeof(label), "%d+ x%d", stack + 3, jaipur::kBonusDepth[stack] - game.bonusDepth[stack]);
+  const int w = renderer.getTextWidth(font, label);
+  toybox::drawCapsCentered(renderer, font, box.x + (box.width - w) / 2, box.y, box.height, label, true);
 }
 
 void JaipurActivity::drawHerdBox(const Rect& box, const int camels, const int picked, const bool tappable) const {

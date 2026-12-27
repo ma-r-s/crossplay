@@ -19,7 +19,7 @@ constexpr int16_t kMessageH = 22;
 constexpr int16_t kTile = 60;
 constexpr int16_t kTileGap = 8;
 constexpr int16_t kKeyGap = 6;
-constexpr int16_t kKeyH = 74;
+constexpr int16_t kKeyMaxH = 74;
 constexpr int16_t kKeysBelowGrid = 16;
 constexpr int16_t kFooterH = 56;
 const char* const kKeyRows[3] = {"QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"};
@@ -133,7 +133,9 @@ KeyboardLayout keyboardLayout(const fui::Rect& safe, const int16_t top) {
   KeyboardLayout k;
   k.top = top;
   k.gap = kKeyGap;
-  k.keyH = kKeyH;
+  // The keys give the height a shorter panel lacks, so the last row ends on the margin.
+  const int room = (toybox::kPanelLong - toybox::kMargin - top - 2 * kKeyGap) / 3;
+  k.keyH = static_cast<int16_t>(room < kKeyMaxH ? room : kKeyMaxH);
   const int16_t inner = static_cast<int16_t>(safe.width - 2 * toybox::kMargin);
   k.keyW = static_cast<int16_t>((inner - 9 * kKeyGap) / 10);
   k.wide = static_cast<int16_t>(k.keyW * 3 / 2 + kKeyGap / 2);

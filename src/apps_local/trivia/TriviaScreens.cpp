@@ -7,7 +7,7 @@
 namespace triviaui {
 namespace {
 
-constexpr int16_t kMargin = 16;
+constexpr int16_t kMargin = toybox::kMargin;
 constexpr int16_t kFooterHeight = 96;
 
 fui::TextStyle textStyle(const fui::FontId font, const fui::TextAlign align,
