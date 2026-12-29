@@ -852,6 +852,8 @@ void xkcdReaderBar() {
 // Every comic's alt text, turned page by page the way the button turns it. What
 // the pages show, joined up, is the whole text; and the title above it is whole.
 void xkcdAltText() {
+  // xkcdReaderBar() already printed the SKIP notice when no pack is reachable.
+  if (fitted::kXkcdTitleCount == 0) return;
   Tally tally{"xkcd: comic titles over the alt text"};
   int paged = 0;
   int mostPages = 1;
