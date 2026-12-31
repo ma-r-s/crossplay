@@ -569,6 +569,88 @@ void testOneRowPerArticle() {
   CHECK(many.size() == 9 && many[8].title == "A8");
 }
 
+void testLookupCleanupAndLanguageMatch() {
+  // Whitespace, quotes, and prose punctuation around words and phrases.
+  CHECK(cleanLookupTitle("Napoleon") == "Napoleon");
+  CHECK(cleanLookupTitle("  Napoleon,  ") == "Napoleon");
+  CHECK(cleanLookupTitle("\"Quantum\n\tmechanics.\"") == "Quantum mechanics");
+  CHECK(cleanLookupTitle("\xE2\x80\x9CPlato\xE2\x80\x9D,") == "Plato");
+  CHECK(cleanLookupTitle("\xE2\x80\x9EGoethe\xE2\x80\x9C;") == "Goethe");
+  CHECK(cleanLookupTitle("\xC2\xABParis\xC2\xBB!") == "Paris");
+  CHECK(cleanLookupTitle(std::string("\xE2\x80\x94") + "Berlin\xE2\x80\x94") == "Berlin");
+  CHECK(cleanLookupTitle("Rome\xE2\x80\xA6") == "Rome");
+  CHECK(cleanLookupTitle("Jean-Paul Sartre") == "Jean-Paul Sartre");
+  CHECK(cleanLookupTitle("O'Brien") == "O'Brien");
+  CHECK(cleanLookupTitle("discre\xC2\xADtionary") == "discretionary");
+  CHECK(cleanLookupTitle("hello\xC2\xA0world") == "hello world");
+  // Parentheticals: surrounding parens and stray closing parens are stripped,
+  // while balanced disambiguators inside a title stay intact.
+  CHECK(cleanLookupTitle("(Mercury)") == "Mercury");
+  CHECK(cleanLookupTitle("Mercury)") == "Mercury");
+  CHECK(cleanLookupTitle("(Mercury") == "Mercury");
+  CHECK(cleanLookupTitle("Mercury (planet)") == "Mercury (planet)");
+  CHECK(cleanLookupTitle("(Mercury (planet))") == "Mercury (planet)");
+  CHECK(cleanLookupTitle("((Newton))") == "Newton");
+  // Non-ASCII letters and CJK survive; punctuation-only cleans to empty.
+  CHECK(cleanLookupTitle("\xC2\xBF\xC3\x89mile Zola?") == "\xC3\x89mile Zola");
+  CHECK(cleanLookupTitle("\xE3\x80\x8C\xE6\x9D\xB1\xE4\xBA\xAC\xE3\x80\x8D\xE3\x80\x82") == "\xE6\x9D\xB1\xE4\xBA\xAC");
+  CHECK(cleanLookupTitle("  ... , ; \"\" () ") == "");
+  CHECK(cleanLookupTitle("") == "");
+
+  // Multi-language pack matching.
+  PackSummary en;
+  en.dir = "";
+  en.pack = "en";
+  en.lang = "en";
+  PackSummary de;
+  de.dir = "de";
+  de.pack = "de";
+  de.lang = "de";
+  PackSummary simple;
+  simple.dir = "simple";
+  simple.pack = "simple";
+  simple.lang = "en";
+  PackSummary ptBr;
+  ptBr.dir = "pt-br";
+  ptBr.pack = "pt-br";
+  ptBr.lang = "pt-br";
+  PackSummary pt;
+  pt.dir = "pt";
+  pt.pack = "pt";
+  pt.lang = "pt";
+
+  const std::vector<PackSummary> enDe{en, de};
+  CHECK(matchPackForLanguage(enDe, "en") == 0);
+  CHECK(matchPackForLanguage(enDe, "en-US") == 0);
+  CHECK(matchPackForLanguage(enDe, "EN_gb") == 0);
+  CHECK(matchPackForLanguage(enDe, "eng") == 0);
+  CHECK(matchPackForLanguage(enDe, "de") == 1);
+  CHECK(matchPackForLanguage(enDe, "de-DE") == 1);
+  CHECK(matchPackForLanguage(enDe, "de_AT") == 1);
+  CHECK(matchPackForLanguage(enDe, "deu") == 1);
+  CHECK(matchPackForLanguage(enDe, "ger") == 1);
+  CHECK(matchPackForLanguage(enDe, "fr-FR") == -1);
+  CHECK(matchPackForLanguage(enDe, "") == -1);
+  CHECK(matchPackForLanguage(enDe, "   ") == -1);
+  CHECK(matchPackForLanguage({}, "en") == -1);
+
+  // Legacy root English pack with empty lang field still matches "en-US".
+  PackSummary legacyEn;
+  legacyEn.dir = "";
+  legacyEn.pack = "en";
+  CHECK(matchPackForLanguage({legacyEn, de}, "en-US") == 0);
+
+  // Exact pack code ("en") wins over a secondary pack with lang="en" ("simple"),
+  // while "simple" still matches when it is the only English pack.
+  CHECK(matchPackForLanguage({simple, en}, "en-US") == 1);
+  CHECK(matchPackForLanguage({simple, de}, "en-US") == 0);
+
+  // Regional match ("pt-BR") wins over generic ("pt"), while "pt-PT" prefers "pt".
+  CHECK(matchPackForLanguage({pt, ptBr}, "pt-BR") == 1);
+  CHECK(matchPackForLanguage({ptBr, pt}, "pt-PT") == 1);
+  CHECK(matchPackForLanguage({ptBr, de}, "pt") == 0);
+}
+
 }  // namespace
 
 int main(const int argc, char** argv) {
@@ -580,6 +662,7 @@ int main(const int argc, char** argv) {
   testState();
   testLanguages();
   testOneRowPerArticle();
+  testLookupCleanupAndLanguageMatch();
   std::printf("%d checks, %d failed\n", checks, failures);
   return failures == 0 ? 0 : 1;
 }

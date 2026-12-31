@@ -101,6 +101,7 @@ bool isPackDirName(const char* name);
 struct PackSummary {
   std::string dir;  // "" for the root pack
   std::string pack;
+  std::string lang;
   std::string name;
   std::string snapshot;
   uint32_t articles = 0;
@@ -108,6 +109,17 @@ struct PackSummary {
   int shardsTotal = 0;
   std::string continueTitle;  // the article its CONTINUE names; empty when none
 };
+
+// Cleans text selected in a book before looking up an article title: collapses
+// internal whitespace, drops soft hyphens, and strips leading/trailing
+// whitespace, quotes and prose punctuation while preserving balanced trailing
+// parentheticals like "Mercury (planet)".
+std::string cleanLookupTitle(const std::string& raw);
+
+// Index of the installed pack matching a BCP-47 / ISO-639 book language tag
+// (e.g. "en-US" -> "en", "de-DE" -> "de", "deu" -> "de"), or -1 when none
+// matches or `preferredLanguage` is empty.
+int matchPackForLanguage(const std::vector<PackSummary>& packs, const std::string& preferredLanguage);
 
 // install.json: what the page reads before it copies. The top-level pack
 // fields describe the root pack, as before, so a page that predates the list

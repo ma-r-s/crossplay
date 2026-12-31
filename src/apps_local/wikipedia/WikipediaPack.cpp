@@ -386,6 +386,22 @@ bool Pack::writeInstallJson(const std::string& json) {
   return file.write(reinterpret_cast<const uint8_t*>(json.data()), json.size()) == json.size();
 }
 
+bool Pack::hasAnyPack() {
+  if (Storage.exists("/wikipedia/manifest.json")) return true;
+  HalFile root = Storage.open(kRoot);
+  if (!root.isOpen() || !root.isDirectory()) return false;
+  for (HalFile entry = root.openNextFile(); entry.isOpen(); entry = root.openNextFile()) {
+    if (!entry.isDirectory()) continue;
+    char name[24];
+    entry.getName(name, sizeof(name));
+    if (!isPackDirName(name)) continue;
+    char manifestPath[64];
+    std::snprintf(manifestPath, sizeof(manifestPath), "%s/%s/manifest.json", kRoot, name);
+    if (Storage.exists(manifestPath)) return true;
+  }
+  return false;
+}
+
 std::vector<PackSummary> Pack::discover() {
   std::vector<std::string> dirs;
   dirs.emplace_back("");
@@ -419,6 +435,7 @@ std::vector<PackSummary> Pack::discover() {
     PackSummary p;
     p.dir = dir;
     p.pack = m.pack;
+    p.lang = packLanguage(m);
     p.name = packName(m);
     p.snapshot = m.snapshot;
     p.articles = m.articles;

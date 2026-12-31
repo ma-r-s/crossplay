@@ -16,6 +16,7 @@
 #include "CrossPointSettings.h"
 #include "MappedInputManager.h"
 #include "activities/ActivityResult.h"
+#include "apps_local/wikipedia/WikipediaPack.h"
 #include "clippings/ClippingText.h"
 #include "clippings/SelectionGeometry.h"
 #include "components/UIScale.h"
@@ -30,8 +31,6 @@ namespace {
 constexpr int TOUCH_DRAG_MOVEMENT_PX = 4;
 constexpr unsigned long TOUCH_PAGE_ADVANCE_HOLD_MS = 1000;
 constexpr int TOUCH_PAGE_END_DWELL_SLOP_PX = 8;
-constexpr ClippingResult::Action SELECTION_ACTIONS[] = {ClippingResult::Action::Lookup, ClippingResult::Action::Clip,
-                                                        ClippingResult::Action::Bookmark};
 
 const char* cleanWordStart(const char* text) {
   if (!text) return "";
@@ -75,6 +74,8 @@ void ClipSelectionActivity::onEnter() {
   std::string dictionaryPath;
   lookupAvailable =
       mode == Mode::DefinitionLookup || DictionaryRegistry::resolveBasePath(SETTINGS.dictionaryName, dictionaryPath);
+  wikiAvailable = mode != Mode::DefinitionLookup && wikipedia::Pack::hasAnyPack();
+  buildActions();
   fontId = SETTINGS.getReaderFontId();
   lineHeight = renderer.getLineHeight(fontId);
   const bool extracted = extractWords();
@@ -497,8 +498,8 @@ void ClipSelectionActivity::loop() {
   if (!touchDragSelecting && mappedInput.wasScreenTapped(touchX, touchY)) {
     if (rangeStart >= 0) {
       const int action = actionAt(touchX, touchY);
-      if (action >= 0) {
-        confirmSelection(SELECTION_ACTIONS[firstAction() + action]);
+      if (action >= 0 && action < actionCount()) {
+        confirmSelection(actions[action]);
         return;
       }
       const int first = std::min(rangeStart, selected);
@@ -667,9 +668,40 @@ int ClipSelectionActivity::selectionTop() const {
   return top;
 }
 
+void ClipSelectionActivity::buildActions() {
+  actionRow1Count = 0;
+  actionRow2Count = 0;
+  int idx = 0;
+  if (mode == Mode::DefinitionLookup) {
+    actions[idx] = ClippingResult::Action::Lookup;
+    actionLabels[idx] = tr(STR_LOOKUP);
+    actionRow1Count = 1;
+    return;
+  }
+  if (lookupAvailable) {
+    actions[idx] = ClippingResult::Action::Lookup;
+    actionLabels[idx] = tr(STR_LOOKUP);
+    ++idx;
+    ++actionRow1Count;
+  }
+  if (wikiAvailable) {
+    actions[idx] = ClippingResult::Action::Wiki;
+    actionLabels[idx] = "Wiki";
+    ++idx;
+    ++actionRow1Count;
+  }
+  actions[idx] = ClippingResult::Action::Clip;
+  actionLabels[idx] = tr(STR_CLIP);
+  ++idx;
+  ++actionRow2Count;
+  actions[idx] = ClippingResult::Action::Bookmark;
+  actionLabels[idx] = tr(STR_BOOKMARK_OPTION);
+  ++actionRow2Count;
+}
+
 int ClipSelectionActivity::actionAt(const int x, const int y) const {
   return selectionGeometry::actionAt(actionRect(), UITheme::getInstance().getMetrics().menuSpacing, x, y,
-                                     actionCount());
+                                     selectionGeometry::ActionLayout{actionRow1Count, actionRow2Count});
 }
 
 Rect ClipSelectionActivity::actionRect() const {
@@ -684,18 +716,42 @@ Rect ClipSelectionActivity::actionRect() const {
   safe.width = rightEdge - safe.x;
   safe.height = bottomEdge - safe.y;
   const int font = uiScaleSpec().smallFontId;
-  const int labelWidth =
-      std::max({renderer.getTextWidth(font, tr(STR_LOOKUP)), renderer.getTextWidth(font, tr(STR_CLIP)),
-                renderer.getTextWidth(font, tr(STR_BOOKMARK_OPTION))});
+  const selectionGeometry::ActionLayout layout{actionRow1Count, actionRow2Count};
+  const int rows = layout.rowCount();
+  if (rows <= 0) return Rect{};
   const int padding = metrics.menuSpacing;
-  const int count = actionCount();
-  const int width = std::min(safe.width, count * (labelWidth + padding * 2) + padding * (count + 1));
-  const int lines = labelWidth > (width - padding * (count + 1)) / count ? 2 : 1;
-  const int height = std::max(36, renderer.getLineHeight(font) * lines + padding * 2);
+  int row1MaxLabel = 0;
+  for (int i = 0; i < actionRow1Count; ++i) {
+    row1MaxLabel = std::max(row1MaxLabel, renderer.getTextWidth(font, actionLabels[i]));
+  }
+  int row2MaxLabel = 0;
+  for (int i = 0; i < actionRow2Count; ++i) {
+    row2MaxLabel = std::max(row2MaxLabel, renderer.getTextWidth(font, actionLabels[actionRow1Count + i]));
+  }
+  int preferredWidth = 0;
+  if (actionRow1Count > 0) {
+    preferredWidth =
+        std::max(preferredWidth, actionRow1Count * (row1MaxLabel + padding * 2) + padding * (actionRow1Count + 1));
+  }
+  if (actionRow2Count > 0) {
+    preferredWidth =
+        std::max(preferredWidth, actionRow2Count * (row2MaxLabel + padding * 2) + padding * (actionRow2Count + 1));
+  }
+  const int width = std::min(safe.width, preferredWidth);
+  bool wraps = false;
+  if (actionRow1Count > 0 && row1MaxLabel > (width - padding * (actionRow1Count + 1)) / actionRow1Count) {
+    wraps = true;
+  }
+  if (actionRow2Count > 0 && row2MaxLabel > (width - padding * (actionRow2Count + 1)) / actionRow2Count) {
+    wraps = true;
+  }
+  const int lines = wraps ? 2 : 1;
+  const int buttonHeight = std::max(36, renderer.getLineHeight(font) * lines + padding * 2);
+  const int totalHeight = buttonHeight * rows + padding * (rows + 1);
   int first = std::min(rangeStart, selected);
   const int last = std::max(rangeStart, selected);
   while (first < last && words[first].pageOffset < currentPageOffset) ++first;
-  return selectionGeometry::actions(safe, selectionTop(), height + padding * 2, metrics.verticalSpacing, width,
+  return selectionGeometry::actions(safe, selectionTop(), totalHeight, metrics.verticalSpacing, width,
                                     words[first].x - padding);
 }
 
@@ -815,7 +871,8 @@ void ClipSelectionActivity::drawSelection() const {
       GUI.drawSelectionHandle(renderer, handleRect(first, true), !words[first].isRtl);
     if (words[last].pageOffset == currentPageOffset)
       GUI.drawSelectionHandle(renderer, handleRect(last, false), words[last].isRtl);
-    if (!touchDragSelecting) GUI.drawSelectionActions(renderer, actionRect(), actionCount(), firstAction());
+    if (!touchDragSelecting)
+      GUI.drawSelectionActions(renderer, actionRect(), actionLabels.data(), actionRow1Count, actionRow2Count);
   } else {
     const WordBox& cursor = words[selected];
     renderer.drawRect(cursor.x + offsetX, cursor.y + offset, cursor.width, cursor.height, true);

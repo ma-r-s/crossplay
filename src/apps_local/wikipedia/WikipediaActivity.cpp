@@ -115,17 +115,25 @@ WikipediaActivity::~WikipediaActivity() = default;
 
 void WikipediaActivity::onEnter() {
   Activity::onEnter();
+  if (returnToCaller_) {
+    savedOrientation_ = renderer.getOrientation();
+    if (savedOrientation_ != GfxRenderer::Orientation::Portrait) {
+      renderer.setOrientation(GfxRenderer::Orientation::Portrait);
+      restoreOrientationOnExit_ = true;
+    }
+  }
   // The shelf registers the toybox faces on the way in, but the restart after
   // a storage handoff (and a wake) lands here directly: on the panel every
   // Jersey string on the home was missing, the serif prose intact.
   toybox::ensureFonts(renderer);
   keyboardShown_ = false;
+  pendingLookupTitle_ = wikipedia::cleanLookupTitle(initialTitle_);
   // No pack: the install screen. One: it opens as it always has, no chooser
   // for a choice of one. More: the chooser.
   showChooser();
 }
 
-bool WikipediaActivity::openPack(const int index) {
+bool WikipediaActivity::openPack(const int index, const bool enterSearch) {
   if (index < 0 || index >= static_cast<int>(packs_.size())) return false;
   // The render task reads the pack, the state and the strings below.
   RenderLock lock;
@@ -204,8 +212,15 @@ bool WikipediaActivity::openPack(const int index) {
   LOG_INF(kTag, "opened %s, %d pack(s) on the card", wikipedia::packPath(summary.dir).c_str(),
           static_cast<int>(packs_.size()));
   lock.unlock();
-  go(View::Search);
+  if (enterSearch) go(View::Search);
   return true;
+}
+
+void WikipediaActivity::openPendingLookup() {
+  if (pendingLookupTitle_.empty()) return;
+  std::string title = std::move(pendingLookupTitle_);
+  pendingLookupTitle_.clear();
+  openTitle(title);
 }
 
 void WikipediaActivity::closePack() {
@@ -235,10 +250,24 @@ void WikipediaActivity::showChooser() {
     lock.unlock();
     if (packs_.empty()) {
       enterInstall();
-    } else if (!openPack(0)) {
+    } else if (!openPack(0, pendingLookupTitle_.empty())) {
       enterInstall(packs_[0].pack);
+    } else {
+      openPendingLookup();
     }
     return;
+  }
+  if (!pendingLookupTitle_.empty() && !preferredLanguage_.empty()) {
+    const int matched = wikipedia::matchPackForLanguage(packs_, preferredLanguage_);
+    if (matched >= 0) {
+      lock.unlock();
+      if (!openPack(matched, false)) {
+        enterInstall(packs_[matched].pack);
+      } else {
+        openPendingLookup();
+      }
+      return;
+    }
   }
   packDetails_.clear();
   packCodes_.clear();
@@ -265,6 +294,10 @@ void WikipediaActivity::showChooser() {
 void WikipediaActivity::onExit() {
   if (usbActive_) leaveInstall();
   closePack();
+  if (restoreOrientationOnExit_) {
+    renderer.setOrientation(savedOrientation_);
+    restoreOrientationOnExit_ = false;
+  }
   Activity::onExit();
 }
 
@@ -381,6 +414,14 @@ void WikipediaActivity::openTitle(const std::string& title) {
   wikipedia::IndexEntry entry;
   if (!pack_.find(title, entry)) {
     LOG_INF(kTag, "no article called \"%s\"", title.c_str());
+    if (returnToCaller_) {
+      size_t len = std::min<size_t>(title.size(), 120);
+      if (title.size() > 120) {
+        while (len > 0 && (static_cast<uint8_t>(title[len]) & 0xC0) == 0x80) --len;
+      }
+      query_.assign(title, 0, len);
+      refreshResults();
+    }
     noticeAbout("NOT FOUND", tr(STR_WIKI_NO_ARTICLE_FMT), title);
     return;
   }
@@ -634,7 +675,11 @@ void WikipediaActivity::pushHistory() {
 void WikipediaActivity::popHistory() {
   if (history_.empty()) {
     closeArticle();
-    go(View::Search);
+    if (returnToCaller_) {
+      finish();
+    } else {
+      go(View::Search);
+    }
     return;
   }
   const Visit back = history_.back();
@@ -906,9 +951,13 @@ void WikipediaActivity::routeAction(const int action, const int value) {
       // A language that will not open is a pack the page can repair, as it
       // is when it is the only one on the card: the install screen names it
       // and the page copies what is missing.
-      if (value >= 0 && value < static_cast<int>(packs_.size()) && !openPack(value)) {
-        LOG_INF(kTag, "chooser: %s did not open, to the install screen", packs_[value].pack.c_str());
-        enterInstall(packs_[value].pack);
+      if (value >= 0 && value < static_cast<int>(packs_.size())) {
+        if (!openPack(value, pendingLookupTitle_.empty())) {
+          LOG_INF(kTag, "chooser: %s did not open, to the install screen", packs_[value].pack.c_str());
+          enterInstall(packs_[value].pack);
+        } else {
+          openPendingLookup();
+        }
       }
       return;
     case wikiui::ActionLanguages:
@@ -1057,7 +1106,14 @@ void WikipediaActivity::loop() {
   if (mappedInput.wasReleased(MappedInputManager::Button::Back)) {
     switch (view_) {
       case View::Search:
-        if (!query_.empty()) {
+        if (returnToCaller_) {
+          if (keyboardShown_) {
+            keyboardShown_ = false;
+            requestUpdate();
+          } else {
+            finish();
+          }
+        } else if (!query_.empty()) {
           query_.clear();
           results_.clear();
           requestUpdate();
@@ -1071,7 +1127,11 @@ void WikipediaActivity::loop() {
         }
         return;
       case View::Chooser:
-        shelf::leave(renderer, mappedInput);
+        if (returnToCaller_) {
+          finish();
+        } else {
+          shelf::leave(renderer, mappedInput);
+        }
         return;
       case View::Article:
         // The edge swipe leaves the article for the main page; the band's
@@ -1080,7 +1140,11 @@ void WikipediaActivity::loop() {
         saveState();
         history_.clear();
         closeArticle();
-        go(View::Search);
+        if (returnToCaller_) {
+          finish();
+        } else {
+          go(View::Search);
+        }
         return;
       case View::Contents:
         go(View::Article);
