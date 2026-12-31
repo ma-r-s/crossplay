@@ -46,6 +46,10 @@ class Pack {
   Pack(const Pack&) = delete;
   Pack& operator=(const Pack&) = delete;
 
+  // Fast check for whether at least one pack manifest exists under /wikipedia
+  // (either /wikipedia/manifest.json or /wikipedia/<lang>/manifest.json),
+  // without reading manifests or state files.
+  static bool hasAnyPack();
   // Every pack on the card: the root's (dir "") first, then each folder of
   // /wikipedia holding a manifest, by name. Reads each manifest and state.
   static std::vector<PackSummary> discover();

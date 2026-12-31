@@ -27,6 +27,12 @@ class WikipediaActivity final : public Activity {
  public:
   WikipediaActivity(GfxRenderer& renderer, MappedInputManager& mappedInput)
       : Activity("Wikipedia", renderer, mappedInput) {}
+  WikipediaActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, std::string initialTitle,
+                    std::string preferredLanguage)
+      : Activity("Wikipedia", renderer, mappedInput),
+        initialTitle_(std::move(initialTitle)),
+        preferredLanguage_(std::move(preferredLanguage)),
+        returnToCaller_(true) {}
   ~WikipediaActivity() override;
 
   static std::unique_ptr<Activity> create(GfxRenderer& renderer, MappedInputManager& mappedInput);
@@ -111,9 +117,17 @@ class WikipediaActivity final : public Activity {
   void leaveInstall();
 
   // packs: one opens as it always has; with more, the chooser comes first
-  bool openPack(int index);
+  bool openPack(int index, bool enterSearch = true);
+  void openPendingLookup();
   void closePack();
   void showChooser();
+
+  std::string initialTitle_;
+  std::string preferredLanguage_;
+  std::string pendingLookupTitle_;
+  bool returnToCaller_ = false;
+  GfxRenderer::Orientation savedOrientation_ = GfxRenderer::Orientation::Portrait;
+  bool restoreOrientationOnExit_ = false;
 
   View view_ = View::Search;
   std::vector<wikipedia::PackSummary> packs_;

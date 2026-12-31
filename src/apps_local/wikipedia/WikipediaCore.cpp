@@ -340,6 +340,286 @@ bool isPackDirName(const char* name) {
   return true;
 }
 
+namespace {
+
+size_t decodeUtf8(const std::string& s, const size_t pos, uint32_t& cp) {
+  const uint8_t c = static_cast<uint8_t>(s[pos]);
+  if (c < 0x80) {
+    cp = c;
+    return 1;
+  }
+  size_t n = 0;
+  uint32_t v = 0;
+  if ((c & 0xE0) == 0xC0) {
+    n = 2;
+    v = c & 0x1F;
+  } else if ((c & 0xF0) == 0xE0) {
+    n = 3;
+    v = c & 0x0F;
+  } else if ((c & 0xF8) == 0xF0) {
+    n = 4;
+    v = c & 0x07;
+  } else {
+    cp = 0xFFFD;
+    return 1;
+  }
+  if (pos + n > s.size()) {
+    cp = 0xFFFD;
+    return 1;
+  }
+  for (size_t k = 1; k < n; ++k) {
+    const uint8_t cc = static_cast<uint8_t>(s[pos + k]);
+    if ((cc & 0xC0) != 0x80) {
+      cp = 0xFFFD;
+      return 1;
+    }
+    v = (v << 6) | (cc & 0x3F);
+  }
+  cp = v;
+  return n;
+}
+
+bool isLookupSpace(const uint32_t cp) {
+  return cp == ' ' || cp == '\t' || cp == '\r' || cp == '\n' || cp == '\v' || cp == '\f' || cp == 0x00A0 ||
+         cp == 0x1680 || (cp >= 0x2000 && cp <= 0x200B) || cp == 0x202F || cp == 0x205F || cp == 0x3000 || cp == 0xFEFF;
+}
+
+uint32_t matchingOpenBracket(const uint32_t closeCp) {
+  switch (closeCp) {
+    case ')':
+      return '(';
+    case ']':
+      return '[';
+    case '}':
+      return '{';
+    case 0xFF09:
+      return 0xFF08;
+    case 0x3009:
+      return 0x3008;
+    case 0x300B:
+      return 0x300A;
+    case 0x300D:
+      return 0x300C;
+    case 0x300F:
+      return 0x300E;
+    case 0x3011:
+      return 0x3010;
+    default:
+      return 0;
+  }
+}
+
+bool isLookupTrimPunct(const uint32_t cp) {
+  if (cp < 0x80) {
+    switch (static_cast<char>(cp)) {
+      case '.':
+      case ',':
+      case ';':
+      case ':':
+      case '!':
+      case '?':
+      case '\'':
+      case '"':
+      case '`':
+      case '-':
+      case '/':
+      case '\\':
+      case '*':
+      case '_':
+      case '~':
+      case '|':
+      case '<':
+      case '>':
+      case '(':
+      case ')':
+      case '[':
+      case ']':
+      case '{':
+      case '}':
+        return true;
+      default:
+        return false;
+    }
+  }
+  if (cp == 0x00A1 || cp == 0x00AB || cp == 0x00B7 || cp == 0x00BB || cp == 0x00BF) return true;
+  if ((cp >= 0x2010 && cp <= 0x2027) || cp == 0x2039 || cp == 0x203A) return true;
+  if ((cp >= 0x3001 && cp <= 0x3002) || (cp >= 0x3008 && cp <= 0x3011)) return true;
+  if (cp == 0xFF01 || cp == 0xFF02 || cp == 0xFF07 || cp == 0xFF08 || cp == 0xFF09 || cp == 0xFF0C || cp == 0xFF0E ||
+      cp == 0xFF1A || cp == 0xFF1B || cp == 0xFF1F) {
+    return true;
+  }
+  return false;
+}
+
+bool hasUnmatchedClose(const std::string& s, const size_t start, const size_t end, const uint32_t openCp,
+                       const uint32_t closeCp) {
+  int openCount = 0;
+  int closeCount = 0;
+  size_t pos = start;
+  while (pos < end) {
+    uint32_t cp = 0;
+    const size_t n = decodeUtf8(s, pos, cp);
+    if (cp == openCp) {
+      ++openCount;
+    } else if (cp == closeCp) {
+      ++closeCount;
+    }
+    pos += n;
+  }
+  return closeCount > openCount;
+}
+
+std::string normalizeLangCode(const std::string& raw) {
+  size_t start = 0;
+  while (start < raw.size() && (raw[start] == ' ' || raw[start] == '\t' || raw[start] == '\r' || raw[start] == '\n')) {
+    ++start;
+  }
+  size_t end = raw.size();
+  while (end > start && (raw[end - 1] == ' ' || raw[end - 1] == '\t' || raw[end - 1] == '\r' || raw[end - 1] == '\n')) {
+    --end;
+  }
+  std::string out;
+  out.reserve(end - start);
+  for (size_t i = start; i < end; ++i) {
+    char c = raw[i];
+    if (c >= 'A' && c <= 'Z') {
+      c = static_cast<char>(c - 'A' + 'a');
+    } else if (c == '_') {
+      c = '-';
+    }
+    out.push_back(c);
+  }
+  return out;
+}
+
+std::string mapIso639TwoToOne(const std::string& primary) {
+  if (primary.size() != 3) return primary;
+  struct MapEntry {
+    const char* three;
+    const char* two;
+  };
+  static constexpr MapEntry kMap[] = {
+      {"ara", "ar"}, {"ces", "cs"}, {"chi", "zh"}, {"cze", "cs"}, {"deu", "de"}, {"dut", "nl"},
+      {"eng", "en"}, {"fra", "fr"}, {"fre", "fr"}, {"ger", "de"}, {"ita", "it"}, {"jpn", "ja"},
+      {"kor", "ko"}, {"nld", "nl"}, {"pol", "pl"}, {"por", "pt"}, {"rus", "ru"}, {"spa", "es"},
+      {"swe", "sv"}, {"tur", "tr"}, {"ukr", "uk"}, {"zho", "zh"},
+  };
+  for (const auto& entry : kMap) {
+    if (primary == entry.three) return entry.two;
+  }
+  return primary;
+}
+
+std::string primarySubtag(const std::string& tag) {
+  const size_t dash = tag.find('-');
+  return dash == std::string::npos ? tag : tag.substr(0, dash);
+}
+
+}  // namespace
+
+std::string cleanLookupTitle(const std::string& raw) {
+  std::string collapsed;
+  collapsed.reserve(raw.size());
+  bool pendingSpace = false;
+  size_t pos = 0;
+  while (pos < raw.size()) {
+    uint32_t cp = 0;
+    const size_t n = decodeUtf8(raw, pos, cp);
+    if (cp == 0x00AD) {
+      pos += n;
+      continue;
+    }
+    if (isLookupSpace(cp)) {
+      if (!collapsed.empty()) pendingSpace = true;
+      pos += n;
+      continue;
+    }
+    if (pendingSpace) {
+      collapsed.push_back(' ');
+      pendingSpace = false;
+    }
+    collapsed.append(raw, pos, n);
+    pos += n;
+  }
+
+  size_t start = 0;
+  size_t end = collapsed.size();
+  bool changed = true;
+  while (changed && start < end) {
+    changed = false;
+    while (start < end) {
+      uint32_t cp = 0;
+      const size_t n = decodeUtf8(collapsed, start, cp);
+      if (isLookupSpace(cp) || isLookupTrimPunct(cp)) {
+        start += n;
+        changed = true;
+      } else {
+        break;
+      }
+    }
+    while (start < end) {
+      size_t lastStart = end - 1;
+      while (lastStart > start && (static_cast<uint8_t>(collapsed[lastStart]) & 0xC0) == 0x80) --lastStart;
+      uint32_t cp = 0;
+      const size_t n = decodeUtf8(collapsed, lastStart, cp);
+      if (lastStart + n != end) break;
+      if (isLookupSpace(cp)) {
+        end = lastStart;
+        changed = true;
+        continue;
+      }
+      if (!isLookupTrimPunct(cp)) break;
+      const uint32_t openCp = matchingOpenBracket(cp);
+      if (openCp != 0 && !hasUnmatchedClose(collapsed, start, end, openCp, cp)) break;
+      end = lastStart;
+      changed = true;
+    }
+  }
+  return collapsed.substr(start, end - start);
+}
+
+int matchPackForLanguage(const std::vector<PackSummary>& packs, const std::string& preferredLanguage) {
+  if (packs.empty()) return -1;
+  std::string full = normalizeLangCode(preferredLanguage);
+  if (full.empty()) return -1;
+  std::string primary = primarySubtag(full);
+  const std::string mappedPrimary = mapIso639TwoToOne(primary);
+  if (mappedPrimary != primary) {
+    const size_t dash = full.find('-');
+    full = dash == std::string::npos ? mappedPrimary : mappedPrimary + full.substr(dash);
+    primary = mappedPrimary;
+  }
+
+  int bestIndex = -1;
+  int bestScore = 0;
+  for (size_t i = 0; i < packs.size(); ++i) {
+    const PackSummary& p = packs[i];
+    std::string code = normalizeLangCode(p.pack);
+    if (code.empty()) code = p.dir.empty() ? std::string("en") : normalizeLangCode(p.dir);
+    const std::string lang = p.lang.empty() ? code : normalizeLangCode(p.lang);
+    const std::string langPrimary = mapIso639TwoToOne(primarySubtag(lang));
+    const std::string codePrimary = mapIso639TwoToOne(primarySubtag(code));
+
+    int score = 0;
+    if (code == full) {
+      score = 5;
+    } else if (lang == full) {
+      score = 4;
+    } else if (code == primary) {
+      score = 3;
+    } else if (lang == primary) {
+      score = 2;
+    } else if (langPrimary == primary || codePrimary == primary) {
+      score = 1;
+    }
+    if (score > bestScore) {
+      bestScore = score;
+      bestIndex = static_cast<int>(i);
+    }
+  }
+  return bestIndex;
+}
+
 std::string snapshotMonth(const std::string& snapshot) {
   static const char* const kMonths[] = {"January", "February", "March",     "April",   "May",      "June",
                                         "July",    "August",   "September", "October", "November", "December"};

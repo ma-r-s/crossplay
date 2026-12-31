@@ -54,6 +54,7 @@
 #include "SilentRestart.h"
 #include "activities/network/WifiSelectionActivity.h"
 #include "activities/settings/TextSettingsActivity.h"
+#include "apps_local/wikipedia/WikipediaActivity.h"
 #include "clippings/ClippingText.h"
 #include "clippings/ClippingsManager.h"
 #include "components/UITheme.h"
@@ -615,6 +616,20 @@ void EpubReaderActivity::startClipSelection(const int initialX, const int initia
       showBookmarkMessage = true;
       bookmarkMessageTime = millis();
       requestUpdate();
+      return;
+    }
+    if (clipping.action == ClippingResult::Action::Wiki) {
+      auto wiki = makeUniqueNoThrow<WikipediaActivity>(renderer, mappedInput, clipping.text,
+                                                       epub ? epub->getLanguage() : std::string{});
+      if (!wiki) {
+        LOG_ERR("CLIP", "OOM: Wikipedia activity");
+        requestUpdate();
+        return;
+      }
+      startActivityForResult(std::move(wiki), [this](const ActivityResult&) {
+        pagesUntilFullRefresh = 1;
+        requestUpdate();
+      });
       return;
     }
     if (clipping.action == ClippingResult::Action::Lookup) {

@@ -314,3 +314,75 @@ TEST(SelectionGeometry, KeepsCursorClearOfHintsOnEitherAxis) {
   EXPECT_EQ(selectionGeometry::keepVisible(735, 20, 40, 700), -15);
   EXPECT_EQ(selectionGeometry::keepVisible(100, 20, 40, 700), 0);
 }
+
+TEST(SelectionGeometry, TwoRowActionLayoutPositionsAndHitTestsEveryButton) {
+  const Rect safe{12, 20, 456, 744};
+  const int padding = 8;
+  // Row 1: Lookup | Wiki, Row 2: Clip | Bookmark (2 + 2)
+  const selectionGeometry::ActionLayout twoByTwo{2, 2};
+  EXPECT_EQ(twoByTwo.rowCount(), 2);
+  EXPECT_EQ(twoByTwo.totalCount(), 4);
+  EXPECT_EQ(twoByTwo.maxCols(), 2);
+  const Rect box = selectionGeometry::actions(safe, 300, 36 * 2 + padding * 3, 10, 212, 92);
+  EXPECT_EQ(box.width, 212);
+  EXPECT_EQ(box.height, 96);
+  EXPECT_LE(box.x + box.width, safe.x + safe.width);
+  EXPECT_LE(box.y + box.height, 300 - 10);
+
+  const Rect b0 = selectionGeometry::button(box, 0, padding, twoByTwo);
+  const Rect b1 = selectionGeometry::button(box, 1, padding, twoByTwo);
+  const Rect b2 = selectionGeometry::button(box, 2, padding, twoByTwo);
+  const Rect b3 = selectionGeometry::button(box, 3, padding, twoByTwo);
+  EXPECT_EQ(b0.y, b1.y);
+  EXPECT_EQ(b2.y, b3.y);
+  EXPECT_EQ(b0.height, 36);
+  EXPECT_EQ(b2.height, 36);
+  EXPECT_EQ(b2.y, b0.y + b0.height + padding);
+  EXPECT_EQ(b0.x, b2.x);
+  EXPECT_EQ(b1.x, b3.x);
+  EXPECT_EQ(b1.x, b0.x + b0.width + padding);
+  for (int i = 0; i < 4; ++i) {
+    const Rect btn = selectionGeometry::button(box, i, padding, twoByTwo);
+    EXPECT_EQ(selectionGeometry::actionAt(box, padding, btn.x, btn.y, twoByTwo), i);
+    EXPECT_EQ(selectionGeometry::actionAt(box, padding, btn.x + btn.width - 1, btn.y + btn.height - 1, twoByTwo), i);
+    EXPECT_EQ(selectionGeometry::actionAt(box, padding, btn.x + btn.width, btn.y, twoByTwo), -1);
+  }
+  // Vertical gap between rows is not clickable.
+  EXPECT_EQ(selectionGeometry::actionAt(box, padding, b0.x + 1, b0.y + b0.height, twoByTwo), -1);
+  EXPECT_EQ(selectionGeometry::actionAt(box, padding, b0.x + 1, b2.y - 1, twoByTwo), -1);
+
+  // Asymmetric 1 + 2 layout: Row 1 spans the popup width, Row 2 splits into two columns.
+  const selectionGeometry::ActionLayout oneOverTwo{1, 2};
+  EXPECT_EQ(oneOverTwo.rowCount(), 2);
+  EXPECT_EQ(oneOverTwo.totalCount(), 3);
+  const Rect top = selectionGeometry::button(box, 0, padding, oneOverTwo);
+  const Rect botLeft = selectionGeometry::button(box, 1, padding, oneOverTwo);
+  const Rect botRight = selectionGeometry::button(box, 2, padding, oneOverTwo);
+  EXPECT_EQ(top.x, botLeft.x);
+  EXPECT_EQ(top.x + top.width, botRight.x + botRight.width);
+  EXPECT_EQ(botLeft.y, top.y + top.height + padding);
+  EXPECT_EQ(selectionGeometry::actionAt(box, padding, top.x + top.width - 1, top.y + 1, oneOverTwo), 0);
+  EXPECT_EQ(selectionGeometry::actionAt(box, padding, botLeft.x + 1, botLeft.y + 1, oneOverTwo), 1);
+  EXPECT_EQ(selectionGeometry::actionAt(box, padding, botRight.x + 1, botRight.y + 1, oneOverTwo), 2);
+
+  // Single-row fallback when only one group has buttons (0 + 2 or 1 + 0).
+  const selectionGeometry::ActionLayout saveOnly{0, 2};
+  EXPECT_EQ(saveOnly.rowCount(), 1);
+  const Rect singleBox = selectionGeometry::actions(safe, 300, 36 + padding * 2, 10, 212, 92);
+  const Rect s0 = selectionGeometry::button(singleBox, 0, padding, saveOnly);
+  const Rect s1 = selectionGeometry::button(singleBox, 1, padding, saveOnly);
+  EXPECT_EQ(s0.y, singleBox.y + padding);
+  EXPECT_EQ(s0.height, 36);
+  EXPECT_EQ(s0.y, s1.y);
+  EXPECT_EQ(selectionGeometry::actionAt(singleBox, padding, s0.x + 1, s0.y + 1, saveOnly), 0);
+  EXPECT_EQ(selectionGeometry::actionAt(singleBox, padding, s1.x + 1, s1.y + 1, saveOnly), 1);
+
+  const selectionGeometry::ActionLayout defOnly{1, 0};
+  EXPECT_EQ(defOnly.rowCount(), 1);
+  const Rect d0 = selectionGeometry::button(singleBox, 0, padding, defOnly);
+  EXPECT_EQ(d0.width, singleBox.width - padding * 2);
+  EXPECT_EQ(d0.height, 36);
+  EXPECT_EQ(selectionGeometry::actionAt(singleBox, padding, d0.x + 1, d0.y + 1, defOnly), 0);
+  EXPECT_EQ(selectionGeometry::button(singleBox, 1, padding, defOnly).width, 0);
+  EXPECT_EQ(selectionGeometry::button(singleBox, -1, padding, defOnly).width, 0);
+}
