@@ -625,6 +625,23 @@ void WikipediaActivity::turnPage(const int delta) {
   requestUpdate();
 }
 
+void WikipediaActivity::pageContents(const int delta, const bool wrap) {
+  const int count = static_cast<int>(article_.headings.size()) + 1;
+  const int step = contentsShown_ > 0 ? contentsShown_ : wikiui::kContentsRows;
+  if (delta > 0) {
+    if (contentsFirst_ + step < count) {
+      contentsFirst_ += step;
+      requestUpdate();
+    } else if (wrap && contentsFirst_ > 0) {
+      contentsFirst_ = 0;
+      requestUpdate();
+    }
+  } else if (delta < 0 && contentsFirst_ > 0) {
+    contentsFirst_ = std::max(0, contentsFirst_ - wikiui::kContentsRows);
+    requestUpdate();
+  }
+}
+
 void WikipediaActivity::pushHistory() {
   if (!section_) return;
   if (static_cast<int>(history_.size()) >= kHistoryDepth) history_.erase(history_.begin());
@@ -942,14 +959,10 @@ void WikipediaActivity::routeAction(const int action, const int value) {
     case wikiui::ActionClose:
       go(View::Article);
       return;
-    case wikiui::ActionMore: {
+    case wikiui::ActionMore:
       // The next window starts after what the last render fitted.
-      const int count = static_cast<int>(article_.headings.size()) + 1;
-      const int step = contentsShown_ > 0 ? contentsShown_ : wikiui::kContentsRows;
-      contentsFirst_ = contentsFirst_ + step < count ? contentsFirst_ + step : 0;
-      requestUpdate();
+      pageContents(1, true);
       return;
-    }
     case wikiui::ActionPrevious:
       saveState();
       popHistory();
@@ -1135,21 +1148,23 @@ void WikipediaActivity::loop() {
       return;
     }
   } else if (view_ == View::Contents) {
-    const int rows = wikiui::kContentsRows;
-    const int count = static_cast<int>(article_.headings.size()) + 1;
-    if (mappedInput.wasPressed(MappedInputManager::Button::Down)) {
-      const int step = contentsShown_ > 0 ? contentsShown_ : rows;
-      if (contentsFirst_ + step < count) {
-        contentsFirst_ += step;
-        requestUpdate();
-      }
+    const auto swipe = mappedInput.wasSwipe();
+    if (swipe == MappedInputManager::SwipeDir::Up) {
+      pageContents(1);
       return;
     }
-    if (mappedInput.wasPressed(MappedInputManager::Button::Up)) {
-      if (contentsFirst_ > 0) {
-        contentsFirst_ = std::max(0, contentsFirst_ - rows);
-        requestUpdate();
-      }
+    if (swipe == MappedInputManager::SwipeDir::Down) {
+      pageContents(-1);
+      return;
+    }
+    if (mappedInput.wasPressed(MappedInputManager::Button::PageBack) ||
+        mappedInput.wasPressed(MappedInputManager::Button::Up)) {
+      pageContents(-1);
+      return;
+    }
+    if (mappedInput.wasPressed(MappedInputManager::Button::PageForward) ||
+        mappedInput.wasPressed(MappedInputManager::Button::Down)) {
+      pageContents(1);
       return;
     }
   }
