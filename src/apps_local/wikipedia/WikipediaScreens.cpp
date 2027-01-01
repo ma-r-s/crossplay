@@ -223,11 +223,20 @@ std::string breakTitle(const fui::DrawTarget& target, const fui::TextStyle& styl
 
 namespace {
 
+bool isLandscape(const fui::Rect& body) { return body.width > body.height; }
+
+void hairlineSpan(toybox::Screen& screen, const int16_t x, const int16_t y, const int16_t width) {
+  screen.target().fill(fui::makeRect(x, y, width, toybox::kHairline), fui::Paint::solid(fui::Color::Black));
+}
+
 void hairline(toybox::Screen& screen, const int16_t y) {
   const fui::Rect body = screen.body();
-  screen.target().fill(fui::makeRect(static_cast<int16_t>(body.x + kMargin), y,
-                                     static_cast<int16_t>(body.width - kMargin * 2), toybox::kHairline),
-                       fui::Paint::solid(fui::Color::Black));
+  hairlineSpan(screen, static_cast<int16_t>(body.x + kMargin), y, static_cast<int16_t>(body.width - kMargin * 2));
+}
+
+void verticalHairline(toybox::Screen& screen, const int16_t x, const int16_t y, const int16_t height) {
+  if (height <= 0) return;
+  screen.target().fill(fui::makeRect(x, y, toybox::kHairline, height), fui::Paint::solid(fui::Color::Black));
 }
 
 // A button on the band: paper ink and a paper outline on the band's own
@@ -341,7 +350,8 @@ struct TitleFit {
   std::string text;  // as drawn: broken for the width (breakTitle)
 };
 
-TitleFit fitTitle(toybox::Screen& screen, const int16_t width, const char* title, const fui::FontId font) {
+TitleFit fitTitle(toybox::Screen& screen, const int16_t width, const char* title, const fui::FontId font,
+                  const int16_t pad = kRowPad) {
   fui::TextStyle style = textStyle(font, fui::TextAlign::Left);
   const int16_t lineHeight = screen.target().lineHeight(font);
   std::string text = breakTitle(screen.target(), style, title, width);
@@ -353,7 +363,7 @@ TitleFit fitTitle(toybox::Screen& screen, const int16_t width, const char* title
     if (lines < 1) lines = 1;
     if (lines > kMaxTitleLines) lines = kMaxTitleLines;
   }
-  const int16_t height = static_cast<int16_t>(lines * lineHeight + kRowPad * 2);
+  const int16_t height = static_cast<int16_t>(lines * lineHeight + pad * 2);
   return TitleFit{lines, height < kRowMin ? kRowMin : height, std::move(text)};
 }
 
@@ -378,6 +388,18 @@ int16_t drawTitleRow(toybox::Screen& screen, const int16_t y, const int16_t bott
   const fui::Rect row{body.x, y, body.width, fit.height};
   drawTitle(screen, row.inset(fui::Insets{0, kMargin, 0, kMargin}), font, fit);
   if (rule) hairline(screen, static_cast<int16_t>(row.bottom() - 1));
+  screen.frame().hit(row, action, static_cast<int16_t>(value));
+  return fit.height;
+}
+
+int16_t drawTitleRowIn(toybox::Screen& screen, const int16_t colX, const int16_t y, const int16_t colW,
+                       const int16_t bottom, const char* title, const fui::ActionId action, const int value,
+                       const bool rule, const fui::FontId font = toybox::kBodyFont, const int16_t pad = 4) {
+  const TitleFit fit = fitTitle(screen, colW, title, font, pad);
+  if (y + fit.height > bottom) return 0;
+  const fui::Rect row{colX, y, colW, fit.height};
+  drawTitle(screen, row, font, fit);
+  if (rule) hairlineSpan(screen, colX, static_cast<int16_t>(row.bottom() - 1), colW);
   screen.frame().hit(row, action, static_cast<int16_t>(value));
   return fit.height;
 }
@@ -407,10 +429,11 @@ void drawAction(toybox::Screen& screen, const fui::Rect& box, const char* label,
 // those variants it also puts the keyboard down.
 fui::Rect drawField(toybox::Screen& screen, const SearchModel& model, const bool clear) {
   const fui::Rect body = screen.body();
+  const int16_t fieldHeight = isLandscape(body) ? static_cast<int16_t>(48) : kFieldHeight;
   // toybox::kGutter below the band's rule, which the chrome probe holds every
   // screen to; the field's stroke is the first ink under the band.
   const fui::Rect field{static_cast<int16_t>(body.x + kMargin), static_cast<int16_t>(body.y + toybox::kGutter + 2),
-                        static_cast<int16_t>(body.width - kMargin * 2), kFieldHeight};
+                        static_cast<int16_t>(body.width - kMargin * 2), fieldHeight};
   screen.target().stroke(field, fui::Paint::solid(fui::Color::Black), 2);
   const bool empty = model.query == nullptr || model.query[0] == '\0';
   const int16_t right = static_cast<int16_t>(clear ? 52 + 4 : 12);
@@ -441,6 +464,41 @@ void drawResults(toybox::Screen& screen, const SearchModel& model, int16_t y, co
               fui::Rect{static_cast<int16_t>(body.x + kMargin), static_cast<int16_t>(y + 12),
                         static_cast<int16_t>(body.width - kMargin * 2), 60},
               "No article with that name");
+    return;
+  }
+  if (isLandscape(body)) {
+    constexpr int16_t kColGap = 20;
+    const int16_t colW = static_cast<int16_t>((body.width - kMargin * 2 - kColGap) / 2);
+    const int16_t colX[2] = {static_cast<int16_t>(body.x + kMargin),
+                             static_cast<int16_t>(body.x + kMargin + colW + kColGap)};
+    const int16_t rows = static_cast<int16_t>(model.moreResults ? bottom - kCaptionHeight - 2 : bottom);
+    int col = 0;
+    int16_t cy = y;
+    int16_t maxBottom = y;
+    int col1Drawn = 0;
+    int drawn = 0;
+    for (int i = 0; i < model.resultCount && i < kMaxResults; ++i) {
+      int16_t h = drawTitleRowIn(screen, colX[col], cy, colW, rows, model.results[i].title, ActionResult, i, true);
+      if (h == 0 && col == 0) {
+        col = 1;
+        cy = y;
+        h = drawTitleRowIn(screen, colX[col], cy, colW, rows, model.results[i].title, ActionResult, i, true);
+      }
+      if (h == 0) break;
+      cy = static_cast<int16_t>(cy + h);
+      if (cy > maxBottom) maxBottom = cy;
+      if (col == 1) ++col1Drawn;
+      ++drawn;
+    }
+    if (col1Drawn > 0) {
+      verticalHairline(screen, static_cast<int16_t>(colX[0] + colW + kColGap / 2), y,
+                       static_cast<int16_t>(maxBottom - y));
+    }
+    if ((model.moreResults || drawn < model.resultCount) && maxBottom + kCaptionHeight <= bottom) {
+      const int16_t capY = static_cast<int16_t>(maxBottom + 2 + kCaptionHeight <= bottom ? maxBottom + 2 : maxBottom);
+      drawCaption(screen, fui::Rect{body.x, capY, body.width, kCaptionHeight}, "KEEP TYPING FOR MORE");
+    }
+    return;
   }
   // The list looks complete when it is not ("Where did Tokyo go?"): when
   // there are more matches than the panel holds, the last line says so,
@@ -503,6 +561,68 @@ int16_t drawRecent(toybox::Screen& screen, const SearchModel& model, int16_t y, 
   return y;
 }
 
+// The recent trail in a column (landscape home): as many as fit above `bottom`.
+int drawRecentInColumn(toybox::Screen& screen, const SearchModel& model, const int16_t colX, const int16_t colW,
+                       int16_t y, const int16_t bottom, const int16_t clearReachUp) {
+  if (model.recentCount == 0) return 0;
+  const TitleFit first = fitTitle(screen, colW, model.recent[0].title, toybox::kBodyFont, 4);
+  if (y + kCaptionHeight + first.height > bottom) return 0;
+  drawLabel(screen, fui::Rect{colX, y, static_cast<int16_t>(colW - 120), kCaptionHeight}, "RECENT", toybox::kSmallFont,
+            fui::TextAlign::Left, toybox::kButtonCut);
+  const fui::Rect clear{static_cast<int16_t>(colX + colW - 120), y, 120, kCaptionHeight};
+  drawLabel(screen, clear, "CLEAR", toybox::kSmallFont, fui::TextAlign::Right, toybox::kButtonCut);
+  screen.frame().hit(fui::Rect{clear.x, static_cast<int16_t>(y - clearReachUp),
+                               static_cast<int16_t>(clear.width + kMargin),
+                               static_cast<int16_t>(kCaptionHeight + clearReachUp)},
+                     ActionClearRecent);
+  y = static_cast<int16_t>(y + kCaptionHeight);
+  int drawn = 0;
+  for (int i = 0; i < model.recentCount && i < kMaxRecent; ++i) {
+    const int16_t h = drawTitleRowIn(screen, colX, y, colW, bottom, model.recent[i].title, ActionRecent, i, false);
+    if (h == 0) break;
+    if (i > 0) hairlineSpan(screen, colX, static_cast<int16_t>(y - 1), colW);
+    y = static_cast<int16_t>(y + h);
+    ++drawn;
+  }
+  return drawn;
+}
+
+int16_t drawContinueCard(toybox::Screen& screen, const int16_t x, const int16_t y, const int16_t width,
+                         const int16_t bottom, const SearchModel& model, const bool compact) {
+  const char* title = model.continueTitle ? model.continueTitle : "Open any article and it waits here.";
+  const int16_t innerW = static_cast<int16_t>(width - 28);
+  const TitleFit fit = fitTitle(screen, innerW, title, toybox::kBodyFont);
+  const int16_t textHeight = static_cast<int16_t>(fit.lines * screen.target().lineHeight(toybox::kBodyFont));
+  const int16_t topPad = compact ? 8 : 12;
+  const int16_t labelH = compact ? 22 : 24;
+  const int16_t titleGap = compact ? 4 : 6;
+  const int16_t botPad = compact ? 10 : 16;
+  const fui::Rect card{x, y, width, static_cast<int16_t>(topPad + labelH + titleGap + textHeight + botPad)};
+  if (card.bottom() > bottom) return y;
+  const bool live = model.continueTitle != nullptr;
+  const fui::Color ink = live ? fui::Color::White : fui::Color::Black;
+  screen.target().fill(card, live ? fui::Paint::solid(fui::Color::Black) : fui::Paint::dither(fui::Color::LightGray));
+  const int16_t pageW = static_cast<int16_t>(innerW > 360 ? 160 : 140);
+  const int16_t labelW = static_cast<int16_t>(innerW - pageW - 8);
+  drawLabel(screen, fui::Rect{static_cast<int16_t>(card.x + 14), static_cast<int16_t>(card.y + topPad), labelW, labelH},
+            "CONTINUE", toybox::kSmallFont, fui::TextAlign::Left, toybox::kButtonCut, ink);
+  if (live && model.continuePage > 0) {
+    // Where it lands, so the card says what it does before it is pressed.
+    char page[24];
+    snprintf(page, sizeof(page), "PAGE %d", model.continuePage);
+    drawLabel(screen,
+              fui::Rect{static_cast<int16_t>(card.right() - 14 - pageW), static_cast<int16_t>(card.y + topPad), pageW,
+                        labelH},
+              page, toybox::kSmallFont, fui::TextAlign::Right, toybox::kButtonCut, ink);
+  }
+  drawTitle(screen,
+            fui::Rect{static_cast<int16_t>(card.x + 14), static_cast<int16_t>(card.y + topPad + labelH + titleGap),
+                      innerW, textHeight},
+            toybox::kBodyFont, fit, ink);
+  if (live) screen.frame().hit(card, ActionContinue);
+  return static_cast<int16_t>(card.bottom() + toybox::kGutter);
+}
+
 // What is on the card, in the app's own voice, on the last line above the
 // keyboard or the glass, with a hairline so it reads as the page's foot and
 // not as a key.
@@ -545,10 +665,11 @@ void buildSearch(toybox::Screen& screen, const SearchModel& model) {
   chrome(screen, model.bandTitle ? model.bandTitle : "WIKIPEDIA", nullptr, 0,
          model.languagesBack ? ActionLanguages : 0);
   const fui::Rect body = screen.body();
+  const bool landscape = isLandscape(body);
   const int16_t bottom = static_cast<int16_t>(body.bottom() - model.keyboardHeight);
   const bool empty = model.query == nullptr || model.query[0] == '\0';
   const fui::Rect field = drawField(screen, model, !empty || model.keyboardHeight > 0);
-  int16_t y = static_cast<int16_t>(field.bottom() + toybox::kGutter);
+  int16_t y = static_cast<int16_t>(field.bottom() + (landscape ? 8 : toybox::kGutter));
   const int16_t inner = static_cast<int16_t>(body.width - kMargin * 2);
 
   if (!empty) {
@@ -558,39 +679,52 @@ void buildSearch(toybox::Screen& screen, const SearchModel& model) {
   // The count line is reserved first; the trail gets what is left.
   const bool door = model.keyboardHeight == 0;
   const int16_t list = static_cast<int16_t>(bottom - kCountLine - (door ? kDoorLine : 0));
-  y = drawPartsRow(screen, model, y);
-  {
-    // The card: filled, the loudest thing on the page, when there is an
-    // article to go back to. Dimmed, not gone, when there is none yet, so the
-    // page keeps its shape from the first open on.
-    const char* title = model.continueTitle ? model.continueTitle : "Open any article and it waits here.";
-    const TitleFit fit = fitTitle(screen, static_cast<int16_t>(inner - 28), title, toybox::kBodyFont);
-    const int16_t textHeight = static_cast<int16_t>(fit.lines * screen.target().lineHeight(toybox::kBodyFont));
-    const fui::Rect card{static_cast<int16_t>(body.x + kMargin), y, inner,
-                         static_cast<int16_t>(12 + 24 + 6 + textHeight + 16)};
-    if (card.bottom() <= list) {
-      const bool live = model.continueTitle != nullptr;
-      const fui::Color ink = live ? fui::Color::White : fui::Color::Black;
-      screen.target().fill(card,
-                           live ? fui::Paint::solid(fui::Color::Black) : fui::Paint::dither(fui::Color::LightGray));
-      drawLabel(screen, fui::Rect{static_cast<int16_t>(card.x + 14), static_cast<int16_t>(card.y + 12), 220, 24},
-                "CONTINUE", toybox::kSmallFont, fui::TextAlign::Left, toybox::kButtonCut, ink);
-      if (live && model.continuePage > 0) {
-        // Where it lands, so the card says what it does before it is pressed.
-        char page[24];
-        snprintf(page, sizeof(page), "PAGE %d", model.continuePage);
-        drawLabel(screen,
-                  fui::Rect{static_cast<int16_t>(card.right() - 14 - 160), static_cast<int16_t>(card.y + 12), 160, 24},
-                  page, toybox::kSmallFont, fui::TextAlign::Right, toybox::kButtonCut, ink);
+  if (landscape) {
+    // Register the count line before the recent trail (same hit-budget order as portrait).
+    drawCountLine(screen, bottom, model.footer, door);
+    constexpr int16_t kColGap = 20;
+    const int16_t colW = static_cast<int16_t>((inner - kColGap) / 2);
+    const int16_t leftX = static_cast<int16_t>(body.x + kMargin);
+    const int16_t rightX = static_cast<int16_t>(leftX + colW + kColGap);
+    if (model.keyboardHeight > 0) {
+      drawContinueCard(screen, leftX, y, colW, list, model, true);
+      const fui::Rect box{rightX, y, colW, 52};
+      if (box.bottom() <= list) drawAction(screen, box, "RANDOM ARTICLE", ActionRandom, false);
+      if (model.partsLine && box.bottom() + 4 + kCaptionHeight <= list) {
+        const fui::Rect parts{rightX, static_cast<int16_t>(box.bottom() + 4), colW, kCaptionHeight};
+        drawLabel(screen, parts, model.partsLine, toybox::kSmallFont, fui::TextAlign::Left, toybox::kButtonCut);
+        screen.frame().hit(parts, ActionInstall);
       }
-      drawTitle(screen,
-                fui::Rect{static_cast<int16_t>(card.x + 14), static_cast<int16_t>(card.y + 42),
-                          static_cast<int16_t>(inner - 28), textHeight},
-                toybox::kBodyFont, fit, ink);
-      if (live) screen.frame().hit(card, ActionContinue);
-      y = static_cast<int16_t>(card.bottom() + toybox::kGutter);
+      return;
     }
+    if (model.recentCount > 0) {
+      int16_t leftY = y;
+      if (model.partsLine) {
+        const fui::Rect row{leftX, leftY, colW, 40};
+        if (row.bottom() <= list) {
+          drawLabel(screen, row, model.partsLine, toybox::kSmallFont, fui::TextAlign::Left, toybox::kButtonCut);
+          screen.frame().hit(row, ActionInstall);
+          leftY = static_cast<int16_t>(row.bottom() + 4);
+        }
+      }
+      leftY = drawContinueCard(screen, leftX, leftY, colW, list, model, false);
+      const fui::Rect box{leftX, leftY, colW, 52};
+      if (box.bottom() <= list) drawAction(screen, box, "RANDOM ARTICLE", ActionRandom, false);
+      if (drawRecentInColumn(screen, model, rightX, colW, y, list, 6) > 0) {
+        verticalHairline(screen, static_cast<int16_t>(leftX + colW + kColGap / 2), y,
+                         static_cast<int16_t>(list - y - 8));
+      }
+      return;
+    }
+    y = drawPartsRow(screen, model, y);
+    y = drawContinueCard(screen, leftX, y, inner, list, model, false);
+    const fui::Rect box{leftX, y, inner, 52};
+    if (box.bottom() <= list) drawAction(screen, box, "RANDOM ARTICLE", ActionRandom, false);
+    return;
   }
+
+  y = drawPartsRow(screen, model, y);
+  y = drawContinueCard(screen, static_cast<int16_t>(body.x + kMargin), y, inner, list, model, false);
   {
     const fui::Rect box{static_cast<int16_t>(body.x + kMargin), y, inner, 52};
     if (box.bottom() <= list) drawAction(screen, box, "RANDOM ARTICLE", ActionRandom, false);
@@ -646,36 +780,87 @@ void buildArticleFooter(toybox::Screen& screen, const ArticleFooterModel& model)
 int buildContents(toybox::Screen& screen, const ContentsModel& model) {
   chrome(screen, model.title, "CLOSE", ActionClose, 0, true);
   const fui::Rect body = screen.body();
-  int16_t y = static_cast<int16_t>(body.y + 8);
+  const int16_t topY = static_cast<int16_t>(body.y + 8);
   // Room for the window line under the rows.
   const int16_t bottom = static_cast<int16_t>(body.bottom() - 40);
-  const int16_t numberWidth = 56;
-  const int16_t textX = static_cast<int16_t>(body.x + kMargin + 16);
-  const int16_t textWidth = static_cast<int16_t>(body.width - kMargin * 2 - 16 - numberWidth - 8);
   int shown = 0;
-  for (int i = model.first; i < model.count; ++i) {
-    // The section you are in is set bold, with a bar in the margin.
-    const bool here = i == model.current;
-    const fui::FontId font = here ? toybox::kDisplayFont : toybox::kBodyFont;
-    const TitleFit fit = fitTitle(screen, textWidth, model.headings[i], font);
-    if (y + fit.height > bottom) break;
-    const fui::Rect row{body.x, y, body.width, fit.height};
-    if (here) {
-      screen.target().fill(fui::Rect{static_cast<int16_t>(body.x + kMargin), static_cast<int16_t>(y + 8), 4,
-                                     static_cast<int16_t>(fit.height - 16)},
-                           fui::Paint::solid(fui::Color::Black));
+  if (isLandscape(body)) {
+    constexpr int16_t kColGap = 20;
+    const int16_t colW = static_cast<int16_t>((body.width - kMargin * 2 - kColGap) / 2);
+    const int16_t colX[2] = {static_cast<int16_t>(body.x + kMargin),
+                             static_cast<int16_t>(body.x + kMargin + colW + kColGap)};
+    const int16_t numberWidth = 48;
+    const int16_t barOffset = 14;
+    const int16_t textWidth = static_cast<int16_t>(colW - barOffset - numberWidth - 6);
+    int col = 0;
+    int16_t y = topY;
+    int16_t maxBottom = topY;
+    int col1Shown = 0;
+    for (int i = model.first; i < model.count; ++i) {
+      const bool here = i == model.current;
+      const fui::FontId font = here ? toybox::kDisplayFont : toybox::kBodyFont;
+      const TitleFit fit = fitTitle(screen, textWidth, model.headings[i], font, 4);
+      if (y + fit.height > bottom) {
+        if (col == 0) {
+          col = 1;
+          y = topY;
+        }
+        if (y + fit.height > bottom) break;
+      }
+      const int16_t x = colX[col];
+      const fui::Rect row{x, y, colW, fit.height};
+      if (here) {
+        screen.target().fill(fui::Rect{x, static_cast<int16_t>(y + 8), 4, static_cast<int16_t>(fit.height - 16)},
+                             fui::Paint::solid(fui::Color::Black));
+      }
+      drawTitle(screen, fui::Rect{static_cast<int16_t>(x + barOffset), y, textWidth, fit.height}, font, fit);
+      if (model.pages && model.pages[i] >= 0) {
+        char number[16];
+        snprintf(number, sizeof(number), "%d", model.pages[i] + 1);
+        drawLine(screen, fui::Rect{static_cast<int16_t>(row.right() - numberWidth), y, numberWidth, fit.height},
+                 number, toybox::kSmallFont, fui::TextAlign::Right);
+      }
+      hairlineSpan(screen, x, static_cast<int16_t>(row.bottom() - 1), colW);
+      screen.frame().hit(row, ActionHeading, static_cast<int16_t>(i));
+      y = static_cast<int16_t>(y + fit.height);
+      if (y > maxBottom) maxBottom = y;
+      if (col == 1) ++col1Shown;
+      ++shown;
     }
-    drawTitle(screen, fui::Rect{textX, y, textWidth, fit.height}, font, fit);
-    if (model.pages && model.pages[i] >= 0) {
-      char number[16];
-      snprintf(number, sizeof(number), "%d", model.pages[i] + 1);
-      drawLine(screen, fui::Rect{static_cast<int16_t>(row.right() - kMargin - numberWidth), y, numberWidth, fit.height},
-               number, toybox::kSmallFont, fui::TextAlign::Right);
+    if (col1Shown > 0) {
+      verticalHairline(screen, static_cast<int16_t>(colX[0] + colW + kColGap / 2), static_cast<int16_t>(topY + 8),
+                       static_cast<int16_t>(maxBottom - topY - 16));
     }
-    hairline(screen, static_cast<int16_t>(row.bottom() - 1));
-    screen.frame().hit(row, ActionHeading, static_cast<int16_t>(i));
-    y = static_cast<int16_t>(y + fit.height);
-    ++shown;
+  } else {
+    int16_t y = topY;
+    const int16_t numberWidth = 56;
+    const int16_t textX = static_cast<int16_t>(body.x + kMargin + 16);
+    const int16_t textWidth = static_cast<int16_t>(body.width - kMargin * 2 - 16 - numberWidth - 8);
+    for (int i = model.first; i < model.count; ++i) {
+      // The section you are in is set bold, with a bar in the margin.
+      const bool here = i == model.current;
+      const fui::FontId font = here ? toybox::kDisplayFont : toybox::kBodyFont;
+      const TitleFit fit = fitTitle(screen, textWidth, model.headings[i], font);
+      if (y + fit.height > bottom) break;
+      const fui::Rect row{body.x, y, body.width, fit.height};
+      if (here) {
+        screen.target().fill(fui::Rect{static_cast<int16_t>(body.x + kMargin), static_cast<int16_t>(y + 8), 4,
+                                       static_cast<int16_t>(fit.height - 16)},
+                             fui::Paint::solid(fui::Color::Black));
+      }
+      drawTitle(screen, fui::Rect{textX, y, textWidth, fit.height}, font, fit);
+      if (model.pages && model.pages[i] >= 0) {
+        char number[16];
+        snprintf(number, sizeof(number), "%d", model.pages[i] + 1);
+        drawLine(screen,
+                 fui::Rect{static_cast<int16_t>(row.right() - kMargin - numberWidth), y, numberWidth, fit.height},
+                 number, toybox::kSmallFont, fui::TextAlign::Right);
+      }
+      hairline(screen, static_cast<int16_t>(row.bottom() - 1));
+      screen.frame().hit(row, ActionHeading, static_cast<int16_t>(i));
+      y = static_cast<int16_t>(y + fit.height);
+      ++shown;
+    }
   }
   // The window's place in the list, and where the rest is. Paged by the side
   // buttons or by tapping the line.
@@ -751,6 +936,92 @@ fui::Rect buildInstall(toybox::Screen& screen, const InstallModel& model) {
   if (model.stage == InstallModel::Stage::Connected) status = "Connected. Follow the page on the computer.";
   if (failed) status = "The card could not be shared. Try again.";
 
+  if (isLandscape(body)) {
+    constexpr int16_t kColGap = 24;
+    constexpr int16_t kLandTop = 14;
+    constexpr int16_t kLandFoot = 16;
+    constexpr int16_t kLandGap = 6;
+    constexpr int16_t kButtonMinWidth = 180;
+    const int16_t buttonY = static_cast<int16_t>(body.bottom() - kLandFoot - kActionHeight);
+    const int16_t qrAreaBottom =
+        failed ? static_cast<int16_t>(buttonY - kActionAir) : static_cast<int16_t>(body.bottom() - kLandFoot);
+    const int16_t qrAreaTop = static_cast<int16_t>(body.y + toybox::kGutter);
+    const int16_t maxSideByHeight = static_cast<int16_t>(qrAreaBottom - qrAreaTop);
+    const int16_t maxSide = maxSideByHeight < kQrMax ? (maxSideByHeight > kQrMin ? maxSideByHeight : kQrMin) : kQrMax;
+    const int16_t lowest = static_cast<int16_t>(body.bottom() - kLandFoot);
+    const int16_t avail = static_cast<int16_t>(lowest - (body.y + kLandTop));
+
+    fui::TextStyle address = textStyle(toybox::kBodyFont, fui::TextAlign::Left);
+    address.bold = true;
+    address.maxLines = 1;
+
+    int16_t side = maxSide;
+    int16_t leftW = 0;
+    int16_t textX = 0;
+    int16_t textW = 0;
+    bool splitUrl = false;
+    int16_t addressHeight = 0;
+    int16_t openHeight = 0;
+    int16_t statusHeight = 0;
+    int16_t languageHeight = 0;
+    const int16_t partsHeight = model.partsLine ? kCaptionHeight : 0;
+    int16_t words = 0;
+    for (;;) {
+      leftW = failed && side < kButtonMinWidth ? kButtonMinWidth : side;
+      textX = static_cast<int16_t>(x + leftW + kColGap);
+      textW = static_cast<int16_t>(body.right() - kMargin - textX);
+      splitUrl = split && screen.target().measureText(address.font, url, address).width > textW;
+      addressHeight = static_cast<int16_t>(lineHeight * (splitUrl ? 2 : 1));
+      openHeight = proseHeight(screen, open, textW);
+      statusHeight = proseHeight(screen, status, textW);
+      languageHeight = model.languageLine ? proseHeight(screen, model.languageLine, textW) : 0;
+      words = static_cast<int16_t>(addressHeight + kLandGap + openHeight + kLandGap + statusHeight +
+                                   (languageHeight ? kLandGap + languageHeight : 0) +
+                                   (partsHeight ? kAfterLanguage + partsHeight : 0));
+      if (words <= avail || side <= kQrMin) break;
+      side = static_cast<int16_t>(side - 24 > kQrMin ? side - 24 : kQrMin);
+    }
+
+    const int16_t qrX = static_cast<int16_t>(x + (leftW - side) / 2);
+    int16_t qrY = static_cast<int16_t>(qrAreaTop + (qrAreaBottom - qrAreaTop - side) / 2);
+    if (qrY < qrAreaTop) qrY = qrAreaTop;
+    const fui::Rect qr{qrX, qrY, side, side};
+
+    const int16_t slack = static_cast<int16_t>(avail > words ? (avail - words) / 2 : 0);
+    int16_t y = static_cast<int16_t>(body.y + kLandTop + slack);
+    if (splitUrl) {
+      char host[64];
+      const size_t n =
+          static_cast<size_t>(slash - url) < sizeof(host) - 1 ? static_cast<size_t>(slash - url) : sizeof(host) - 1;
+      memcpy(host, url, n);
+      host[n] = '\0';
+      screen.target().text(fui::Rect{textX, y, textW, lineHeight}, host, address);
+      screen.target().text(fui::Rect{textX, static_cast<int16_t>(y + lineHeight), textW, lineHeight}, slash, address);
+    } else {
+      screen.target().text(fui::Rect{textX, y, textW, lineHeight}, url, address);
+    }
+    y = static_cast<int16_t>(y + addressHeight + kLandGap);
+    drawProse(screen, fui::Rect{textX, y, textW, openHeight}, open, fui::TextAlign::Left);
+    y = static_cast<int16_t>(y + openHeight + kLandGap);
+    drawProse(screen, fui::Rect{textX, y, textW, statusHeight}, status, fui::TextAlign::Left);
+    y = static_cast<int16_t>(y + statusHeight);
+    if (model.languageLine) {
+      y = static_cast<int16_t>(y + kLandGap);
+      drawProse(screen, fui::Rect{textX, y, textW, languageHeight}, model.languageLine, fui::TextAlign::Left);
+      y = static_cast<int16_t>(y + languageHeight);
+    }
+    if (model.partsLine) {
+      y = static_cast<int16_t>(y + kAfterLanguage);
+      drawLabel(screen, fui::Rect{textX, y, textW, partsHeight}, model.partsLine, toybox::kSmallFont,
+                fui::TextAlign::Left, toybox::kButtonCut);
+    }
+    if (failed) {
+      const fui::Rect box{x, buttonY, leftW, kActionHeight};
+      drawAction(screen, box, "TRY AGAIN", ActionRetry, true);
+    }
+    return qr;
+  }
+
   const int16_t addressHeight = static_cast<int16_t>(lineHeight * (split ? 2 : 1));
   const int16_t openHeight = proseHeight(screen, open, inner);
   const int16_t statusHeight = proseHeight(screen, status, inner);
@@ -824,12 +1095,95 @@ void buildChooser(toybox::Screen& screen, const ChooserModel& model) {
   chrome(screen, "WIKIPEDIA");
   const fui::Rect body = screen.body();
   const int16_t inner = static_cast<int16_t>(body.width - kMargin * 2);
-  const int16_t textWidth = static_cast<int16_t>(inner - 28);
   const int16_t addTop = static_cast<int16_t>(body.bottom() - toybox::kGutter - kAddLanguage);
   const int16_t bottom = static_cast<int16_t>(addTop - toybox::kGutter);
   const int16_t top = static_cast<int16_t>(body.y + toybox::kGutter + 2);
   const int16_t bodyLine = screen.target().lineHeight(toybox::kBodyFont);
   const int count = model.count < kMaxPacks ? model.count : kMaxPacks;
+
+  const auto drawCard = [&](const fui::Rect& card, const int index, const int16_t cardPad, const bool withTitle,
+                            const TitleFit& fit, const int16_t textHeight) {
+    const PackRow& row = model.rows[index];
+    const bool live = index == model.last;
+    const fui::Color ink = live ? fui::Color::White : fui::Color::Black;
+    if (live) {
+      screen.target().fill(card, fui::Paint::solid(fui::Color::Black));
+    } else {
+      screen.target().stroke(card, fui::Paint::solid(fui::Color::Black), 2);
+    }
+    const int16_t textWidth = static_cast<int16_t>(card.width - 28);
+    // The language's own name, in the reading face: a name like "Français"
+    // is not in the app's caps cut.
+    fui::TextStyle name = textStyle(toybox::kBodyFont, fui::TextAlign::Left, ink);
+    name.maxLines = 1;
+    name.bold = true;
+    screen.target().text(
+        fui::Rect{static_cast<int16_t>(card.x + 14), static_cast<int16_t>(card.y + cardPad), textWidth, bodyLine},
+        row.name, name);
+    int16_t ty = static_cast<int16_t>(card.y + cardPad + bodyLine + 4);
+    drawLabel(screen, fui::Rect{static_cast<int16_t>(card.x + 14), ty, textWidth, kCardDetail}, row.detail,
+              toybox::kSmallFont, fui::TextAlign::Left, toybox::kButtonCut, ink);
+    if (withTitle) {
+      ty = static_cast<int16_t>(ty + kCardDetail + 6);
+      drawTitle(screen, fui::Rect{static_cast<int16_t>(card.x + 14), ty, textWidth, textHeight}, toybox::kBodyFont, fit,
+                ink);
+    }
+    screen.frame().hit(card, ActionPack, static_cast<int16_t>(index));
+  };
+
+  if (isLandscape(body)) {
+    const int16_t colGap = toybox::kGutter;
+    const int16_t colW = static_cast<int16_t>((inner - colGap) / 2);
+    const int16_t textWidth = static_cast<int16_t>(colW - 28);
+    const int rows = (count + 1) / 2;
+    TitleFit fits[kMaxPacks];
+    for (int i = 0; i < count; ++i) {
+      const char* waits = model.rows[i].continueTitle ? model.rows[i].continueTitle : "Nothing opened yet.";
+      fits[i] = fitTitle(screen, textWidth, waits, toybox::kBodyFont);
+    }
+    int16_t cardPad = kCardPad;
+    int16_t rowGap = toybox::kGutter;
+    int16_t compact = static_cast<int16_t>(cardPad + bodyLine + 4 + kCardDetail + cardPad);
+    bool withTitle = true;
+    {
+      int32_t need = 0;
+      for (int r = 0; r < rows; ++r) {
+        const int a = r * 2;
+        const int b = a + 1;
+        int16_t lines = fits[a].lines;
+        if (b < count && fits[b].lines > lines) lines = fits[b].lines;
+        need += compact + 6 + lines * bodyLine + (r ? rowGap : 0);
+      }
+      withTitle = need <= bottom - top;
+    }
+    if (!withTitle && rows * compact + (rows > 1 ? (rows - 1) * rowGap : 0) > bottom - top) {
+      cardPad = 8;
+      rowGap = 8;
+      compact = static_cast<int16_t>(cardPad + bodyLine + 4 + kCardDetail + cardPad);
+    }
+    int16_t y = top;
+    for (int r = 0; r < rows; ++r) {
+      const int a = r * 2;
+      const int b = a + 1;
+      int16_t lines = fits[a].lines;
+      if (b < count && fits[b].lines > lines) lines = fits[b].lines;
+      const int16_t rowH = static_cast<int16_t>(compact + (withTitle ? 6 + lines * bodyLine : 0));
+      if (y + rowH > bottom) break;
+      for (int c = 0; c < 2; ++c) {
+        const int idx = a + c;
+        if (idx >= count) break;
+        const int16_t cardX = static_cast<int16_t>(body.x + kMargin + c * (colW + colGap));
+        const int16_t textHeight = static_cast<int16_t>(fits[idx].lines * bodyLine);
+        drawCard(fui::Rect{cardX, y, colW, rowH}, idx, cardPad, withTitle, fits[idx], textHeight);
+      }
+      y = static_cast<int16_t>(y + rowH + rowGap);
+    }
+    drawAction(screen, fui::Rect{static_cast<int16_t>(body.x + kMargin), addTop, inner, kAddLanguage}, "ADD A LANGUAGE",
+               ActionInstall, false);
+    return;
+  }
+
+  const int16_t textWidth = static_cast<int16_t>(inner - 28);
   // A card is its name, its count and the article it was left on; when that
   // many cards do not fit above ADD A LANGUAGE, every card drops the article
   // rather than any language dropping off the panel.
@@ -847,36 +1201,13 @@ void buildChooser(toybox::Screen& screen, const ChooserModel& model) {
   int16_t y = top;
   for (int i = 0; i < count; ++i) {
     const PackRow& row = model.rows[i];
-    const bool live = i == model.last;
     const char* waits = row.continueTitle ? row.continueTitle : "Nothing opened yet.";
     const TitleFit fit = fitTitle(screen, textWidth, waits, toybox::kBodyFont);
     const int16_t textHeight = static_cast<int16_t>(fit.lines * bodyLine);
     const fui::Rect card{static_cast<int16_t>(body.x + kMargin), y, inner,
                          static_cast<int16_t>(compact + (withTitle ? 6 + textHeight : 0))};
     if (card.bottom() > bottom) break;
-    const fui::Color ink = live ? fui::Color::White : fui::Color::Black;
-    if (live) {
-      screen.target().fill(card, fui::Paint::solid(fui::Color::Black));
-    } else {
-      screen.target().stroke(card, fui::Paint::solid(fui::Color::Black), 2);
-    }
-    // The language's own name, in the reading face: a name like "Français"
-    // is not in the app's caps cut.
-    fui::TextStyle name = textStyle(toybox::kBodyFont, fui::TextAlign::Left, ink);
-    name.maxLines = 1;
-    name.bold = true;
-    screen.target().text(
-        fui::Rect{static_cast<int16_t>(card.x + 14), static_cast<int16_t>(card.y + kCardPad), textWidth, bodyLine},
-        row.name, name);
-    int16_t ty = static_cast<int16_t>(card.y + kCardPad + bodyLine + 4);
-    drawLabel(screen, fui::Rect{static_cast<int16_t>(card.x + 14), ty, textWidth, kCardDetail}, row.detail,
-              toybox::kSmallFont, fui::TextAlign::Left, toybox::kButtonCut, ink);
-    if (withTitle) {
-      ty = static_cast<int16_t>(ty + kCardDetail + 6);
-      drawTitle(screen, fui::Rect{static_cast<int16_t>(card.x + 14), ty, textWidth, textHeight}, toybox::kBodyFont, fit,
-                ink);
-    }
-    screen.frame().hit(card, ActionPack, static_cast<int16_t>(i));
+    drawCard(card, i, kCardPad, withTitle, fit, textHeight);
     y = static_cast<int16_t>(card.bottom() + toybox::kGutter);
   }
   drawAction(screen, fui::Rect{static_cast<int16_t>(body.x + kMargin), addTop, inner, kAddLanguage}, "ADD A LANGUAGE",
@@ -886,14 +1217,19 @@ void buildChooser(toybox::Screen& screen, const ChooserModel& model) {
 void buildNotice(toybox::Screen& screen, const NoticeModel& model) {
   chrome(screen, "WIKIPEDIA");
   const fui::Rect body = screen.body();
+  const bool landscape = isLandscape(body);
   const int16_t inner = static_cast<int16_t>(body.width - kMargin * 2);
-  const int16_t top = static_cast<int16_t>(body.y + 96);
+  const int16_t top = static_cast<int16_t>(body.y + (landscape ? 32 : 96));
+  const int16_t actionY = static_cast<int16_t>(body.bottom() - (landscape ? 76 : 80));
   drawLabel(screen, fui::Rect{static_cast<int16_t>(body.x + kMargin), top, inner, 64}, model.headline,
             toybox::kDisplayFont, fui::TextAlign::Center, toybox::kLargeCut);
-  drawProse(screen, fui::Rect{static_cast<int16_t>(body.x + kMargin), static_cast<int16_t>(top + 88), inner, 200},
-            model.body, fui::TextAlign::Center);
+  const int16_t proseY = static_cast<int16_t>(top + (landscape ? 76 : 88));
+  const int16_t proseH =
+      landscape ? static_cast<int16_t>((model.actionLabel ? actionY - 16 : body.bottom() - 16) - proseY) : 200;
+  drawProse(screen, fui::Rect{static_cast<int16_t>(body.x + kMargin), proseY, inner, proseH}, model.body,
+            fui::TextAlign::Center);
   if (model.actionLabel) {
-    const fui::Rect box{static_cast<int16_t>(body.x + kMargin), static_cast<int16_t>(body.bottom() - 80), inner, 56};
+    const fui::Rect box{static_cast<int16_t>(body.x + kMargin), actionY, inner, 56};
     drawAction(screen, box, model.actionLabel, model.action, true);
   }
 }

@@ -17,6 +17,7 @@
 #include "../../SilentRestart.h"
 #include "../../activities/RenderLock.h"
 #include "../../activities/reader/EpubReaderUtils.h"
+#include "../../activities/reader/ReaderUtils.h"
 #include "../../components/UITheme.h"
 #include "../../fontIds.h"
 #include "../../util/QrUtils.h"
@@ -115,6 +116,9 @@ WikipediaActivity::~WikipediaActivity() = default;
 
 void WikipediaActivity::onEnter() {
   Activity::onEnter();
+  savedOrientation_ = renderer.getOrientation();
+  appliedOrientation_ = SETTINGS.orientation;
+  ReaderUtils::applyOrientation(renderer, appliedOrientation_);
   // The shelf registers the toybox faces on the way in, but the restart after
   // a storage handoff (and a wake) lands here directly: on the panel every
   // Jersey string on the home was missing, the serif prose intact.
@@ -265,7 +269,33 @@ void WikipediaActivity::showChooser() {
 void WikipediaActivity::onExit() {
   if (usbActive_) leaveInstall();
   closePack();
+  renderer.setOrientation(savedOrientation_);
   Activity::onExit();
+}
+
+void WikipediaActivity::applyReaderOrientation() {
+  RenderLock lock;
+  appliedOrientation_ = SETTINGS.orientation;
+  ReaderUtils::applyOrientation(renderer, appliedOrientation_);
+  interactionsReady_ = false;
+  kbGate_.arm();
+  if (section_) {
+    // Reflow against the new viewport; re-stage so keepH1 matches the new band width.
+    const int page = section_->currentPage;
+    closeArticle();
+    if (packOpen_ && stageArticle(locator_)) {
+      targetPage_ = page;
+      buildLogged_ = false;
+      buildMs_ = 0;
+      pendingAnchor_.clear();
+      buildFailed_ = false;
+      headingPages_.assign(article_.headings.size(), -1);
+      headingPagesFinal_ = false;
+    } else {
+      buildFailed_ = true;
+      if (view_ == View::Contents) view_ = View::Article;
+    }
+  }
 }
 
 bool WikipediaActivity::skipLoopDelay() {
@@ -333,7 +363,7 @@ void WikipediaActivity::refreshResults() {
 }
 
 void WikipediaActivity::handleKey(const int value) {
-  const fui::KeyboardLayout& layout = fui::builtinKeyboardLayout(keyboard_, shifted_, symbols_, true, false);
+  const fui::KeyboardLayout& layout = activeKeyboardLayout();
   switch (value) {
     case fui::QWERTY_KEY_SHIFT:
       shifted_ = !shifted_;
@@ -401,16 +431,22 @@ void WikipediaActivity::openRandom() {
   openLocator(entry.locator, 0, "", entry.title);
 }
 
+const fui::KeyboardLayout& WikipediaActivity::activeKeyboardLayout() const {
+  // Landscape leaves 480px of height: drop the top number row so four rows
+  // leave room for search matches above the keys (digits sit on ?123).
+  const bool numberRow = renderer.getScreenWidth() <= renderer.getScreenHeight();
+  return fui::builtinKeyboardLayout(keyboard_, shifted_, symbols_, numberRow, false);
+}
+
 fui::Rect WikipediaActivity::keyboardRect() const {
-  return toybox::searchKeyboardRect(renderer, fui::builtinKeyboardLayout(keyboard_, shifted_, symbols_, true, false));
+  return toybox::searchKeyboardRect(renderer, activeKeyboardLayout());
 }
 
 // The keyboard has its own table: it registers more hit rects than a toybox
 // screen holds, and it is routed first. Weather draws the same one
 // (ui/ToyboxKeyboard.h).
 void WikipediaActivity::drawKeyboard() {
-  toybox::drawSearchKeyboard(renderer, fui::builtinKeyboardLayout(keyboard_, shifted_, symbols_, true, false), symbols_,
-                             wikiui::ActionKey, kbInteractions_);
+  toybox::drawSearchKeyboard(renderer, activeKeyboardLayout(), symbols_, wikiui::ActionKey, kbInteractions_);
   kbGate_.markBuilt();
 }
 
@@ -1051,6 +1087,12 @@ void WikipediaActivity::loop() {
       const fui::ActionEvent ev = interactions_.route(input);
       routeAction(static_cast<int>(ev.action), static_cast<int>(ev.value));
     }
+    return;
+  }
+
+  if (appliedOrientation_ != SETTINGS.orientation) {
+    applyReaderOrientation();
+    requestUpdate();
     return;
   }
 
