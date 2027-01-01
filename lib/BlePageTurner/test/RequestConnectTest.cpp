@@ -128,4 +128,24 @@ TEST_F(RequestConnectTest, PostInitFragmentationNeverRestartsAfterManualRequest)
   EXPECT_FALSE(fake::radio().running);
   EXPECT_EQ(fake::host().restarts, 0u);
 }
+
+TEST_F(RequestConnectTest, ConnectRequestFromPushedMenuWaitsForReader) {
+  pass();
+  pass();
+  fake::radio().now += 30000;
+  pass();
+  ASSERT_TRUE(bleturner::status().idleStopped);
+  bleturner::requestConnect();
+  bleturner::Scene menu = fake::reading(2);
+  menu.where = bleturner::Where::Elsewhere;
+  menu.pageShown = false;
+  bleturner::tick(menu);
+  bleturner::tick(menu);
+  EXPECT_TRUE(bleturner::status().idleStopped) << "kept pending until Reader returns";
+  bleturner::tick(fake::reading(3));
+  if (fake::radio().startQueued) fake::radio().runStart();
+  EXPECT_FALSE(bleturner::status().idleStopped);
+  EXPECT_TRUE(fake::radio().running);
+  EXPECT_EQ(bleturner::linkNote(), bleturner::LinkNote::Connecting);
+}
 }  // namespace

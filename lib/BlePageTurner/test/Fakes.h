@@ -36,6 +36,7 @@ struct Radio {
   bleturner::Heap heapBeforeBegin{};
   std::function<void()> beginHook;
   std::string addr;
+  std::string otaAddr;
   std::string name;
   std::vector<bleturner::port::RawEdge> raw;
   std::vector<bleturner::port::KeyPress> keys;

@@ -79,6 +79,13 @@ bool armBondedReconnect(uint8_t, const char* priorityAddr) {
   return priorityAddr != nullptr && priorityAddr[0] != '\0' && hid().armSelectedPeerReconnect(priorityAddr);
 }
 Peer linked() { return peerOf(hid().connectedAddr(), hid().connectedName()); }
+const char* linkedOtaAddr() {
+  if constexpr (requires(const freeink::BleKeyboardHost& h) { h.connectedOtaAddr(); }) {
+    return hid().connectedOtaAddr();
+  } else {
+    return hid().connectedAddr();
+  }
+}
 
 void scan(const uint32_t durationMs) {
   if (durationMs == 0) {

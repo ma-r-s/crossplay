@@ -185,8 +185,11 @@ void FrontlightPanelActivity::runTile(const int idx) {
     case 4:  // Bluetooth page turner
       if (!bleturner::status().compiledIn) break;
       SETTINGS.ble.enabled = SETTINGS.ble.enabled ? 0 : 1;
-      // The panel suspends the radio; tick() reconnects in an eligible screen.
-      if (!SETTINGS.ble.enabled) bleturner::switchOff();
+      // The panel suspends the radio; requestConnect() stays pending until Reader returns.
+      if (!SETTINGS.ble.enabled)
+        bleturner::switchOff();
+      else
+        bleturner::requestConnect();
       SETTINGS.saveToFile();
       requestUpdate();
       break;

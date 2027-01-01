@@ -56,8 +56,9 @@ inline constexpr const Profile& activeProfile() { return kS3Profile; }
 inline constexpr const Profile& activeProfile() { return kX3Profile; }
 #endif
 
-constexpr bool radioRearmWanted(bool idleStopped, bool entered, bool requested, bool buildPainted) {
-  return entered || requested || (buildPainted && !idleStopped);
+constexpr bool radioRearmWanted(bool idleStopped, bool entered, bool requested, bool buildPainted,
+                                bool localKey = false) {
+  return entered || requested || (localKey && idleStopped) || (buildPainted && !idleStopped);
 }
 
 // Where the question is asked.

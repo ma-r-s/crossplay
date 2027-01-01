@@ -131,6 +131,9 @@ bool armBondedReconnect(uint8_t policy, const char* addr) {
   return theRadio.armResult;
 }
 Peer linked() { return theRadio.connected ? Peer{theRadio.addr.c_str(), theRadio.name.c_str()} : Peer{"", ""}; }
+const char* linkedOtaAddr() {
+  return theRadio.connected ? (theRadio.otaAddr.empty() ? theRadio.addr.c_str() : theRadio.otaAddr.c_str()) : "";
+}
 void scan(const uint32_t durationMs) {
   theRadio.scanMs = durationMs;
   theRadio.scanning = durationMs != 0;
