@@ -16176,6 +16176,354 @@ void testWikipediaInstallFitsEveryState() {
   check(cases == 3 * 5 * 3, "every stage, language line and parts line was drawn", __LINE__);
 }
 
+// --- Wikipedia in landscape (800x480) ---------------------------------------
+
+void buildWikiSearchLandscape(Rendered& out, const wikiui::SearchModel& model) {
+  const fui::DeviceContext ctx = landscapeDevice();
+  const fui::InputSnapshot noInput{};
+  toybox::Frame frame(out.target, ctx, noInput, out.interactions);
+  toybox::Screen screen(frame, toybox::themeTokens());
+  wikiui::buildSearch(screen, model);
+}
+
+void testWikipediaLandscapeSearch() {
+  // Home with recent trail and keyboard hidden: two-column layout fits
+  // CONTINUE, RANDOM ARTICLE, and RECENT side by side above the count line.
+  {
+    wikiui::SearchModel home;
+    home.continueTitle = "Photosynthesis";
+    home.continuePage = 3;
+    static const char* kRecent[] = {"Ray Charles", "Bern", "Tokyo", "Kluane"};
+    for (int i = 0; i < 4; ++i) home.recent[i].title = kRecent[i];
+    home.recentCount = 4;
+    home.footer = "7,238,251 ARTICLES, MAY 2026";
+    home.partsLine = "3 OF 46 PARTS ON THE CARD";
+    Rendered out;
+    out.target.lineH = 40;
+    buildWikiSearchLandscape(out, home);
+    CHECK(out.target.drew("CONTINUE"));
+    CHECK(out.target.drew("RANDOM ARTICLE"));
+    CHECK(out.target.drew("RECENT"));
+    CHECK(out.target.drew("CLEAR"));
+    CHECK(out.target.drew(home.footer));
+    CHECK(out.target.drew("TAP HERE FOR A NEWER PACK"));
+    const FakeTarget::TextRun* recent0 = out.target.find("Ray Charles");
+    const FakeTarget::TextRun* recent3 = out.target.find("Kluane");
+    const FakeTarget::TextRun* clear = out.target.find("CLEAR");
+    const FakeTarget::TextRun* random = out.target.find("RANDOM ARTICLE");
+    CHECK(recent0 != nullptr && recent3 != nullptr && clear != nullptr && random != nullptr);
+    if (recent0 != nullptr && random != nullptr) {
+      // Recent trail sits in the right column beside CONTINUE/RANDOM.
+      CHECK(recent0->rect.x > random->rect.right());
+      CHECK(tapRun(out, recent0).action == wikiui::ActionRecent && tapRun(out, recent0).value == 0);
+    }
+    if (recent3 != nullptr) {
+      CHECK(tapRun(out, recent3).action == wikiui::ActionRecent && tapRun(out, recent3).value == 3);
+      CHECK(recent3->rect.bottom() <= 480 - 66);
+    }
+    if (clear != nullptr) CHECK(tapRun(out, clear).action == wikiui::ActionClearRecent);
+    for (size_t i = 0; i < out.interactions.count(); ++i) {
+      CHECK(out.interactions.data()[i].rect.bottom() <= 480);
+      CHECK(out.interactions.data()[i].rect.right() <= 800);
+    }
+  }
+  // Empty home with 4-row landscape keyboard raised (~196px including air):
+  // CONTINUE and RANDOM ARTICLE sit side by side above the count line.
+  {
+    wikiui::SearchModel raised;
+    raised.continueTitle = "Photosynthesis";
+    raised.continuePage = 2;
+    raised.footer = "7,238,251 ARTICLES, MAY 2026";
+    raised.keyboardHeight = 196;
+    Rendered out;
+    out.target.lineH = 40;
+    buildWikiSearchLandscape(out, raised);
+    const FakeTarget::TextRun* cont = out.target.find("Photosynthesis");
+    const FakeTarget::TextRun* rand = out.target.find("RANDOM ARTICLE");
+    const FakeTarget::TextRun* count = out.target.find(raised.footer);
+    CHECK(cont != nullptr && rand != nullptr && count != nullptr);
+    if (cont != nullptr && rand != nullptr && count != nullptr) {
+      CHECK(rand->rect.x > cont->rect.right());
+      CHECK(cont->rect.bottom() <= count->rect.y);
+      CHECK(rand->rect.bottom() <= count->rect.y);
+      CHECK(count->rect.bottom() <= 480 - 196);
+      CHECK(tapRun(out, cont).action == wikiui::ActionContinue);
+      CHECK(tapRun(out, rand).action == wikiui::ActionRandom);
+    }
+  }
+  // Active query with keyboard raised: 2-column results fit 4 matches plus
+  // KEEP TYPING FOR MORE above the keyboard; keyboard hidden fits all 8.
+  wikiui::SearchModel query;
+  query.query = "new y";
+  static const char* kTitles[wikiui::kMaxResults] = {"New Year",        "New York",        "New York City",
+                                                     "New York Giants", "New York Knicks", "New York Mets",
+                                                     "New York Times",  "New Yorker"};
+  for (int i = 0; i < wikiui::kMaxResults; ++i) query.results[i].title = kTitles[i];
+  query.resultCount = wikiui::kMaxResults;
+  query.moreResults = true;
+  query.keyboardHeight = 196;
+  {
+    Rendered out;
+    out.target.lineH = 40;
+    buildWikiSearchLandscape(out, query);
+    int drawn = 0;
+    for (int i = 0; i < wikiui::kMaxResults; ++i) {
+      const FakeTarget::TextRun* row = out.target.find(kTitles[i]);
+      if (row == nullptr) continue;
+      ++drawn;
+      CHECK(row->rect.bottom() <= 480 - 196);
+      const fui::ActionEvent ev = tapRun(out, row);
+      CHECK(ev.action == wikiui::ActionResult && ev.value == i);
+    }
+    CHECK(drawn >= 4);
+    const FakeTarget::TextRun* keep = out.target.find("KEEP TYPING FOR MORE");
+    CHECK(keep != nullptr);
+    if (keep != nullptr) CHECK(keep->rect.bottom() <= 480 - 196);
+  }
+  query.keyboardHeight = 0;
+  {
+    Rendered out;
+    out.target.lineH = 40;
+    buildWikiSearchLandscape(out, query);
+    for (int i = 0; i < wikiui::kMaxResults; ++i) {
+      const FakeTarget::TextRun* row = out.target.find(kTitles[i]);
+      CHECK(row != nullptr);
+      if (row == nullptr) continue;
+      CHECK(row->rect.bottom() <= 480);
+      const fui::ActionEvent ev = tapRun(out, row);
+      CHECK(ev.action == wikiui::ActionResult && ev.value == i);
+    }
+  }
+}
+
+void testWikipediaLandscapeArticleAndContents() {
+  // Article chrome + footer in 800x480: mirrored chips, wide page rect,
+  // progress bar inside bottom margin.
+  {
+    wikiui::ArticleChromeModel model;
+    model.title = "Photosynthesis";
+    model.back = true;
+    model.contents = true;
+    wikiui::ArticleFooterModel footer;
+    footer.left = "12 of 87";
+    footer.right = "Light-dependent reactions";
+    footer.page = 12;
+    footer.total = 87;
+    Rendered out;
+    const fui::DeviceContext ctx = landscapeDevice();
+    const fui::InputSnapshot noInput{};
+    toybox::Frame frame(out.target, ctx, noInput, out.interactions);
+    toybox::Screen screen(frame, toybox::themeTokens());
+    const fui::Rect page = wikiui::buildArticleChrome(screen, model);
+    wikiui::buildArticleFooter(screen, footer);
+    CHECK(page.width == 800);
+    CHECK(page.y >= toybox::kChromeHeight);
+    CHECK(page.height > 300);
+    int leftChip = 800;
+    int rightChip = -1;
+    for (const auto& stroke : out.target.strokes) {
+      if (stroke.rect.bottom() > toybox::kHeaderHeight) continue;
+      leftChip = std::min<int>(leftChip, stroke.rect.x);
+      rightChip = std::max<int>(rightChip, stroke.rect.right());
+    }
+    CHECK(leftChip == 800 - rightChip);
+    CHECK(out.tap(leftChip + 20, toybox::kHeaderHeight / 2).action == wikiui::ActionPrevious);
+    CHECK(out.tap(rightChip - 20, toybox::kHeaderHeight / 2).action == wikiui::ActionContents);
+    int barBottom = -1;
+    for (const auto& fill : out.target.fills) {
+      if (fill.y > 400 && fill.height >= 1 && fill.height <= 5) barBottom = std::max<int>(barBottom, fill.bottom());
+    }
+    CHECK(barBottom > 400 && barBottom <= 480 - toybox::kMargin);
+  }
+  // Contents in 800x480: two columns fit at least 12 rows above the footer.
+  {
+    static const char* kHeadings[] = {"Top",        "Quick facts", "Overview",   "Reactions",      "Fixation",
+                                      "History",    "Evolution",   "Research",   "See also",       "Gallery",
+                                      "Notes",      "Sources",     "References", "External links", "Fifteenth",
+                                      "Sixteenth",  "Seventeenth", "Eighteenth", "Nineteenth",     "Twentieth"};
+    static const int kPages[] = {0, 0, 1, 3, 6, 9, 12, 15, 18, 21, 24, -1, -1, -1, -1, -1, -1, -1, -1, -1};
+    wikiui::ContentsModel model;
+    model.title = "Photosynthesis";
+    model.headings = kHeadings;
+    model.pages = kPages;
+    model.count = 20;
+    model.current = 3;
+    Rendered out;
+    out.target.lineH = 40;
+    const fui::DeviceContext ctx = landscapeDevice();
+    const fui::InputSnapshot noInput{};
+    toybox::Frame frame(out.target, ctx, noInput, out.interactions);
+    toybox::Screen screen(frame, toybox::themeTokens());
+    const int shown = wikiui::buildContents(screen, model);
+    CHECK(shown >= 12 && shown < 20);
+    const FakeTarget::TextRun* first = out.target.find("Top");
+    const FakeTarget::TextRun* secondCol = out.target.find(kHeadings[shown - 1]);
+    CHECK(first != nullptr && secondCol != nullptr);
+    if (first != nullptr && secondCol != nullptr) {
+      CHECK(secondCol->rect.x > first->rect.right());
+      CHECK(secondCol->rect.bottom() <= 480 - 40);
+      const fui::ActionEvent ev = tapRun(out, secondCol);
+      CHECK(ev.action == wikiui::ActionHeading && ev.value == shown - 1);
+    }
+    const FakeTarget::TextRun* more = out.target.find("MORE >");
+    CHECK(more != nullptr && tapRun(out, more).action == wikiui::ActionMore);
+  }
+}
+
+void testWikipediaLandscapeInstallFitsEveryState() {
+  using Stage = wikiui::InstallModel::Stage;
+  const auto overlaps = [](const fui::Rect& a, const fui::Rect& b) {
+    return a.x < b.right() && b.x < a.right() && a.y < b.bottom() && b.y < a.bottom();
+  };
+  static const Stage kStages[] = {Stage::Waiting, Stage::Connected, Stage::Failed};
+  static const char* const kLines[] = {
+      nullptr,
+      "Choose the language on the page.",
+      "On the card: Deutsch, October 2026.",
+      "Deutsch on the card is not complete. The page copies what is missing.",
+      "On the card: English, Deutsch, Fran\xC3\xA7"
+      "ais, Espa\xC3\xB1ol, Italiano, Nederlands. The page lists "
+      "the languages you can add.",
+  };
+  static const char* const kParts[] = {nullptr, "1 OF 2 PARTS ON THE CARD", "38 OF 41 PARTS ON THE CARD"};
+  int cases = 0;
+  for (const int16_t charW : {static_cast<int16_t>(11), static_cast<int16_t>(14)}) {
+    for (const Stage stage : kStages) {
+      for (const char* line : kLines) {
+        for (const char* parts : kParts) {
+          wikiui::InstallModel model;
+          model.stage = stage;
+          model.url = "crossplay.ma-r-s.com/wikipedia";
+          model.languageLine = line;
+          model.partsLine = parts;
+          Rendered out;
+          out.target.lineH = 40;
+          out.target.charW = charW;
+          out.target.perCodePoint = true;
+          const fui::DeviceContext ctx = landscapeDevice();
+          const fui::InputSnapshot noInput{};
+          toybox::Frame frame(out.target, ctx, noInput, out.interactions);
+          toybox::Screen screen(frame, toybox::themeTokens());
+          const fui::Rect qr = wikiui::buildInstall(screen, model);
+          ++cases;
+          char where[96];
+          std::snprintf(where, sizeof where, "landscape w=%d stage %d, line \"%.18s\", parts %s", charW,
+                        static_cast<int>(stage), line ? line : "-", parts ? parts : "-");
+          check(qr.width == qr.height && qr.width >= 132, where, __LINE__);
+          check(qr.bottom() <= 480 && qr.right() <= 800, where, __LINE__);
+          fui::Rect button{};
+          const FakeTarget::TextRun* retry = out.target.find("TRY AGAIN");
+          check((retry != nullptr) == (stage == Stage::Failed), where, __LINE__);
+          if (retry != nullptr) {
+            for (const fui::Rect& f : out.target.fills) {
+              if (f.x <= retry->rect.x && f.right() >= retry->rect.right() && f.y <= retry->rect.y + 20 &&
+                  f.bottom() >= retry->rect.y + 20) {
+                button = f;
+              }
+            }
+            check(button.width > 0 && button.bottom() <= 480 && button.right() <= 800, where, __LINE__);
+            check(!overlaps(qr, button), where, __LINE__);
+          }
+          for (size_t i = 0; i < out.target.texts.size(); ++i) {
+            const FakeTarget::TextRun& run = out.target.texts[i];
+            if (run.rect.y < toybox::kHeaderHeight) continue;
+            fui::TextStyle all = run.style;
+            all.maxLines = 16;
+            const int16_t need = fui::measureWrappedText(out.target, run.text.c_str(), all, run.rect.width).height;
+            const int lines = need / out.target.lineH;
+            if (run.style.maxLines <= 1) {
+              check(out.target.measureText(run.style.font, run.text.c_str(), run.style).width <= run.rect.width, where,
+                    __LINE__);
+            } else {
+              check(lines <= run.style.maxLines && need <= run.rect.height, where, __LINE__);
+            }
+            check(run.rect.bottom() <= 480 && run.rect.right() <= 800, where, __LINE__);
+            check(!overlaps(run.rect, qr), where, __LINE__);
+            if (button.width > 0 && &run != retry) check(!overlaps(run.rect, button), where, __LINE__);
+            for (size_t j = i + 1; j < out.target.texts.size(); ++j) {
+              const FakeTarget::TextRun& other = out.target.texts[j];
+              if (other.rect.y < toybox::kHeaderHeight) continue;
+              if (overlaps(run.rect, other.rect)) {
+                std::printf("  %s: \"%s\" lands on \"%s\"\n", where, run.text.c_str(), other.text.c_str());
+                check(false, where, __LINE__);
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+  check(cases == 2 * 3 * 5 * 3, "every landscape install state was drawn", __LINE__);
+}
+
+void testWikipediaLandscapeChooserAndNotice() {
+  // Chooser in 800x480: all 6 packs fit in 2x3 grid above ADD A LANGUAGE, and
+  // 2 packs keep their continue titles side by side.
+  {
+    wikiui::ChooserModel model;
+    static const char* kNames[wikiui::kMaxPacks] = {"English", "Deutsch",  "Français",
+                                                    "Español", "Italiano", "Nederlands"};
+    model.count = wikiui::kMaxPacks;
+    for (int i = 0; i < wikiui::kMaxPacks; ++i) {
+      model.rows[i] = {kNames[i], "XX", "50,000 ARTICLES, OCTOBER 2026",
+                       "A long title that wraps onto a second line of the reading face"};
+    }
+    model.last = 0;
+    Rendered out;
+    out.target.lineH = 40;
+    const fui::DeviceContext ctx = landscapeDevice();
+    const fui::InputSnapshot noInput{};
+    toybox::Frame frame(out.target, ctx, noInput, out.interactions);
+    toybox::Screen screen(frame, toybox::themeTokens());
+    wikiui::buildChooser(screen, model);
+    const FakeTarget::TextRun* add = out.target.find("ADD A LANGUAGE");
+    CHECK(add != nullptr && tapRun(out, add).action == wikiui::ActionInstall);
+    for (int i = 0; i < wikiui::kMaxPacks; ++i) {
+      const FakeTarget::TextRun* name = out.target.find(kNames[i]);
+      CHECK(name != nullptr);
+      if (name != nullptr) {
+        CHECK(tapRun(out, name).action == wikiui::ActionPack && tapRun(out, name).value == i);
+        if (add != nullptr) CHECK(name->rect.bottom() < add->rect.y);
+      }
+    }
+    // Two packs sit side by side and keep their article titles.
+    model.count = 2;
+    Rendered two;
+    two.target.lineH = 40;
+    toybox::Frame frame2(two.target, ctx, noInput, two.interactions);
+    toybox::Screen screen2(frame2, toybox::themeTokens());
+    wikiui::buildChooser(screen2, model);
+    const FakeTarget::TextRun* en = two.target.find("English");
+    const FakeTarget::TextRun* de = two.target.find("Deutsch");
+    CHECK(en != nullptr && de != nullptr);
+    if (en != nullptr && de != nullptr) CHECK(de->rect.x > en->rect.x && de->rect.y == en->rect.y);
+    CHECK(two.target.drew("A long title that wraps onto a second line of the reading face"));
+  }
+  // Notice in 800x480: body prose clears the BACK button completely.
+  {
+    wikiui::NoticeModel model;
+    model.headline = "NOT FOUND";
+    model.body = "There is no article called \"Some very long article title that might wrap across multiple lines\".";
+    model.actionLabel = "BACK";
+    model.action = wikiui::ActionBack;
+    Rendered out;
+    out.target.lineH = 40;
+    const fui::DeviceContext ctx = landscapeDevice();
+    const fui::InputSnapshot noInput{};
+    toybox::Frame frame(out.target, ctx, noInput, out.interactions);
+    toybox::Screen screen(frame, toybox::themeTokens());
+    wikiui::buildNotice(screen, model);
+    const FakeTarget::TextRun* body = out.target.find(model.body);
+    const FakeTarget::TextRun* back = out.target.find("BACK");
+    CHECK(body != nullptr && back != nullptr);
+    if (body != nullptr && back != nullptr) {
+      CHECK(body->rect.bottom() < back->rect.y);
+      CHECK(back->rect.bottom() <= 480);
+      CHECK(tapRun(out, back).action == wikiui::ActionBack);
+    }
+  }
+}
+
 // --- The keyboard draws every key label whole -------------------------------
 //
 // German search drew its Shift key as "Sh..." (card #651). "Shift" is 53.6px in
@@ -19064,6 +19412,10 @@ int main() {
   testWikipediaTitlesBreakWhereTheirLanguageDoes();
   testWikipediaShiftReadsOneWayEverywhere();
   testWikipediaArticleBandSaysWhenItCutsTheTitle();
+  testWikipediaLandscapeSearch();
+  testWikipediaLandscapeArticleAndContents();
+  testWikipediaLandscapeInstallFitsEveryState();
+  testWikipediaLandscapeChooserAndNotice();
   testNoKeyboardLabelIsElided();
   testTriviaSettingsShowsTheToggleAndItsState();
   testTriviaSettingsRowsCarryTheirIndex();
