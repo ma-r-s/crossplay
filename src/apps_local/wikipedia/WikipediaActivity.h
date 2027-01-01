@@ -91,6 +91,7 @@ class WikipediaActivity final : public Activity {
   bool ensureBuilt();
   void closeArticle();
   void turnPage(int delta);
+  void pageContents(int delta, bool wrap = false);
   void pushHistory();
   void popHistory();
   void refreshHeadingPages();
