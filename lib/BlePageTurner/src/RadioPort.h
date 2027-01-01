@@ -53,6 +53,7 @@ bool popRaw(RawEdge& out);
 bool popKey(KeyPress& out);
 bool armBondedReconnect(uint8_t policy, const char* priorityAddr);
 Peer linked();
+const char* linkedOtaAddr();
 // durationMs 0 stops a scan.
 void scan(uint32_t durationMs);
 bool connect(const char* addr);

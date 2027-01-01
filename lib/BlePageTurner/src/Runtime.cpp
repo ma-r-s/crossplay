@@ -232,8 +232,10 @@ void drainRemote() {
 // Once per visit: the SDK finds a bonded remote again only after this.
 void armReconnectOnce() {
   if (visit.reconnectArmed || port::stopping()) return;
-  visit.reconnectArmed = true;
-  if (!port::armBondedReconnect(config->pick, config->peerAddr)) {
+  if (port::armBondedReconnect(config->pick, config->peerAddr)) {
+    visit.reconnectArmed = true;
+  } else if (!port::connecting() && !port::connected()) {
+    visit.reconnectArmed = true;
     say(false, "Bonded reader reconnect was not armed\n");
   }
 }
@@ -401,7 +403,9 @@ void requestConnect() { connectRequested = true; }
 bool tick(const Scene& s) {
   bool acted = false;
   // A book visit starts: the book comes in front, or another visit of it does.
-  const bool entered = s.where == Where::Reader && (lastScene.where != Where::Reader || s.visit != lastScene.visit);
+  const Where prevWhere = lastScene.where;
+  const bool entered = s.where == Where::Reader && (prevWhere != Where::Reader || s.visit != lastScene.visit);
+  const bool modeChanged = s.where != prevWhere || s.visit != lastScene.visit;
   lastScene = s;
   // Finish a stop in the background without blocking input.
   if (port::stopping() && port::nowMs() - lastCleanupMs >= 250) {
@@ -427,15 +431,23 @@ bool tick(const Scene& s) {
     router = Router();  // the settings screen may have changed the tables meanwhile
     visit.retryAtMs = 0;
     visit.retries = 0;
-    // The time to link counts from this visit, not from when a radio left up by the last one started.
+  }
+  // The time to link counts from this visit/mode transition, not from when a radio left up by
+  // the last one started. Only reset on transitions (or off), never every tick while staying
+  // in Where::Elsewhere, so a radio left running in a non-reader sub-phase still idles off.
+  if (!config->enabled || modeChanged) {
     idleSinceMs = 0;
     idleClockRunning = false;
   }
   visit.id = s.visit;
-  const bool requested = connectRequested;
+  if (!config->enabled) connectRequested = false;
+  // Keep a manual connect request (e.g. from a pushed Reader Menu or Control Center) pending
+  // until Where::Reader returns instead of dropping it on an intermediate Elsewhere tick.
+  const bool requested = reader && connectRequested;
   const bool buildPainted = rearmRequested.exchange(false, std::memory_order_relaxed);
   if (reader && config->enabled &&
-      radioRearmWanted(radioIdleStopped.load(std::memory_order_relaxed), entered, requested, buildPainted)) {
+      radioRearmWanted(radioIdleStopped.load(std::memory_order_relaxed), entered, requested, buildPainted,
+                       s.localKey)) {
     radioIdleStopped.store(false, std::memory_order_relaxed);
     if (!attemptInFlight.load(std::memory_order_acquire) && !port::running()) {
       visit.attempted = false;
@@ -447,14 +459,12 @@ bool tick(const Scene& s) {
   }
   if (requested) {
     connectRequested = false;
-    if (reader && config->enabled) {
-      if (port::connected()) {
-        linkNoteNow.store(LinkNote::Connected, std::memory_order_relaxed);
-      } else {
-        visit.manualConnect = true;
-        noteRadioUpSinceMs = port::nowMs();
-        linkNoteNow.store(LinkNote::Connecting, std::memory_order_relaxed);
-      }
+    if (port::connected()) {
+      linkNoteNow.store(LinkNote::Connected, std::memory_order_relaxed);
+    } else {
+      visit.manualConnect = true;
+      noteRadioUpSinceMs = port::nowMs();
+      linkNoteNow.store(LinkNote::Connecting, std::memory_order_relaxed);
     }
   }
   RadioInputs in = inputsFor(Phase::Running, s);
@@ -525,6 +535,13 @@ bool tick(const Scene& s) {
     // The remote links here too, so the book finds it up.
     if (home && !attemptInFlight.load(std::memory_order_acquire) && port::running()) {
       armReconnectOnce();
+      port::poll();
+      drainRemote();
+    }
+    // Outside Reader/Home (e.g. Instapaper queue after closing an article without a screen change),
+    // keep polling and draining a radio that is still running so link state stays fresh and stray
+    // remote presses are discarded.
+    if (!reader && !home && !attemptInFlight.load(std::memory_order_acquire) && port::running()) {
       port::poll();
       drainRemote();
     }
@@ -649,6 +666,7 @@ void acknowledgeLinkNote() { stepLinkNote(false, true); }
 bool switchOn() { return startSync(); }
 
 bool switchOff() {
+  connectRequested = false;
   radioIdleStopped.store(false, std::memory_order_relaxed);
   readerStartDeferred.store(false, std::memory_order_relaxed);
   return detail::suspend(1000);
@@ -656,12 +674,22 @@ bool switchOff() {
 
 bool service() {
   port::poll();
-  if (pairing.addr[0] == '\0' || !port::connected() ||
-      strncmp(port::linked().addr, pairing.addr, sizeof(pairing.addr)) != 0) {
+  if (pairing.addr[0] == '\0' || !port::connected()) {
     return false;
   }
-  memcpy(config->peerAddr, pairing.addr, sizeof(config->peerAddr));
-  memcpy(config->peerName, pairing.name, sizeof(config->peerName));
+  const Peer peer = port::linked();
+  const char* ota = port::linkedOtaAddr();
+  const bool matchesId = strncmp(peer.addr, pairing.addr, sizeof(pairing.addr)) == 0;
+  const bool matchesOta = ota != nullptr && ota[0] != '\0' && strncmp(ota, pairing.addr, sizeof(pairing.addr)) == 0;
+  if (!matchesId && !matchesOta) {
+    return false;
+  }
+  const char* saveAddr = peer.addr[0] != '\0' ? peer.addr : pairing.addr;
+  const char* saveName = pairing.name[0] != '\0' ? pairing.name : peer.name;
+  strncpy(config->peerAddr, saveAddr, sizeof(config->peerAddr) - 1);
+  config->peerAddr[sizeof(config->peerAddr) - 1] = '\0';
+  strncpy(config->peerName, saveName, sizeof(config->peerName) - 1);
+  config->peerName[sizeof(config->peerName) - 1] = '\0';
   pairing = Pairing{};
   return true;
 }

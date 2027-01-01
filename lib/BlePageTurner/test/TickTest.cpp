@@ -134,7 +134,7 @@ TEST_F(TickTest, MemoryRefusalRetriesEveryFiveSecondsAtMostSixTimes) {
   EXPECT_TRUE(logged("Retrying reader BLE start after memory refusal (6)"));
 }
 
-TEST_F(TickTest, IdleThirtySecondsWithoutARemoteStopsAndAPageKeyLeavesItOff) {
+TEST_F(TickTest, IdleThirtySecondsWithoutARemoteStopsAndAPageKeyRearmsIt) {
   running();
   pass(fake::reading());  // the idle clock starts on the first pass that sees the radio up
   radio().now += 29999;
@@ -151,7 +151,24 @@ TEST_F(TickTest, IdleThirtySecondsWithoutARemoteStopsAndAPageKeyLeavesItOff) {
   Scene s = fake::reading();
   s.localKey = true;
   pass(s);
-  EXPECT_EQ(radio().creates, 1u);
+  EXPECT_EQ(radio().creates, 2u) << "a local page turn rearms an idle-stopped radio";
+  EXPECT_TRUE(radio().running);
+  EXPECT_FALSE(bleturner::status().idleStopped);
+}
+
+TEST_F(TickTest, RadioLeftRunningInElsewhereStillPollsAndIdlesOff) {
+  running();
+  Scene elsewhere = fake::reading();
+  elsewhere.where = bleturner::Where::Elsewhere;
+  elsewhere.pageShown = false;
+  pass(elsewhere);  // transition into Elsewhere starts the idle clock
+  const unsigned pollsBefore = radio().polls;
+  radio().now += 29999;
+  pass(elsewhere);
+  EXPECT_TRUE(radio().running);
+  EXPECT_GT(radio().polls, pollsBefore);
+  radio().now += 1;
+  pass(elsewhere);
   EXPECT_FALSE(radio().running);
   EXPECT_TRUE(bleturner::status().idleStopped);
 }
@@ -469,6 +486,19 @@ TEST_F(TickTest, PairedRemoteBecomesTheChosenOneOnceItLinks) {
   EXPECT_STREQ(config.peerAddr, "11:22:33:44:55:66");
   EXPECT_STREQ(config.peerName, "Remote B");
   EXPECT_FALSE(bleturner::service()) << "saved once";
+}
+
+TEST_F(TickTest, PairedRpaSavesResolvedIdentityAddress) {
+  strcpy(config.peerAddr, "7d:de:5c:bd:ae:ca");
+  EXPECT_TRUE(bleturner::pair("5a:3c:11:22:33:44", "Pixel 7a"));
+  radio().connected = true;
+  radio().addr = "dc:e5:5b:12:34:56";     // permanent identity MAC
+  radio().otaAddr = "5a:3c:11:22:33:44";  // scanned RPA
+  radio().name = "Pixel 7a";
+  EXPECT_TRUE(bleturner::service());
+  EXPECT_STREQ(config.peerAddr, "dc:e5:5b:12:34:56");
+  EXPECT_STREQ(config.peerName, "Pixel 7a");
+  EXPECT_FALSE(bleturner::service());
 }
 
 // v1.0.50 saved the choice before a pairing completed. A choice left on a remote that never bonded

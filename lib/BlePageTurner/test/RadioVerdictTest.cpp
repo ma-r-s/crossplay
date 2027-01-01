@@ -162,11 +162,13 @@ TEST(RadioVerdictTest, Thresholds) {
   EXPECT_EQ(kIdleOffMs, 30u * 1000u);
 }
 
-TEST(RadioVerdictTest, IdleRearmNeedsBookEntryOrConnectRequest) {
+TEST(RadioVerdictTest, IdleRearmNeedsBookEntryConnectRequestOrLocalKey) {
   EXPECT_FALSE(radioRearmWanted(true, false, false, false));
   EXPECT_FALSE(radioRearmWanted(true, false, false, true));
   EXPECT_TRUE(radioRearmWanted(true, true, false, false));
   EXPECT_TRUE(radioRearmWanted(true, false, true, false));
+  EXPECT_TRUE(radioRearmWanted(true, false, false, false, true));
+  EXPECT_FALSE(radioRearmWanted(false, false, false, false, true));
   EXPECT_TRUE(radioRearmWanted(false, false, false, true));
   EXPECT_FALSE(radioRearmWanted(false, false, false, false));
 }
