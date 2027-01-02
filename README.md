@@ -1,3 +1,9 @@
+> **Original project:** [CrossPlay](https://github.com/ma-r-s/crossplay) by
+> [Mario Alejandro Ruiz (ma-r-s)](https://github.com/ma-r-s).
+>
+> This fork was created solely to add Backgammon to the games list and offer
+> that change to the CrossPlay maintainer as a pull request.
+
 <h1 align="center">
   <img src="site/assets/logo.svg#gh-light-mode-only" width="72" alt="CrossPlay"><img src="site/assets/logo-dark.svg#gh-dark-mode-only" width="72" alt="CrossPlay"><br>
   CrossPlay
@@ -51,6 +57,7 @@ the import lands a real pack instead of failing on an unreachable host.
 |                  |                                                                              |
 | ---------------- | ---------------------------------------------------------------------------- |
 | **Chess**        | A full engine on the device, or a board between two of them.                 |
+| **Backgammon**   | Roll and move against the device, or play nearby. [How to play](docs/apps/backgammon.md). |
 | **Battleship**   | Lay out a fleet, then hunt someone else's.                                   |
 | **Connections**  | The daily word grid, with an archive of past boards.                         |
 | **Solitaire**    | Klondike, turned sideways because that is the shape of a tableau.            |

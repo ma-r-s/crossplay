@@ -290,7 +290,9 @@ void LinkActivity::loop() {
 }
 
 void LinkActivity::render(RenderLock&&) {
-  if (linkOwnsScreen()) {
+  const bool linkScreen = linkOwnsScreen();
+  beforeLinkScreenPaint(linkScreen);
+  if (linkScreen) {
     drawLinkScreen();
     renderer.displayBuffer();
     return;

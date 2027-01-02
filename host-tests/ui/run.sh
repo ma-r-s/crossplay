@@ -33,6 +33,7 @@ mkdir -p "$BUILD_DIR"
 "${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -Wno-comment \
   -I"$SDK/include" -I"$ICONS/include" \
   "$SDK/src/FreeInkUI.cpp" \
+  ../../src/apps_local/backgammon/BackgammonScreens.cpp \
   ../../src/apps_local/battleship/BattleshipScreens.cpp \
   ../../src/apps_local/ShelfScreen.cpp \
   ../../src/apps_local/chess/ChessScreens.cpp \
